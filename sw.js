@@ -1,4 +1,4 @@
-const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'24db45375d52cbb9'
+const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'288be6d2006dc200'
 const assets=['./','index.html','app.mjs','routes.mjs','cloud.mjs','sync.mjs','music.mjs','store.mjs','model.mjs','style.css','art.png','live.png','manifest.webmanifest','icon192.png','icon512.png']
 const urls=new Set(assets.map(a=>new URL(a,self.registration.scope).href))
 self.addEventListener('install',e=>e.waitUntil((async()=>{

@@ -115,6 +115,7 @@ history.scrollRestoration='manual'
 const hashForView=()=>routeHash({page,detail:opened,q,order,rows,sample,search})
 function storeView(push=false,position={}){
  clearTimeout(scrollTimer)
+ scrollTimer=null
  const hash=hashForView()
  if(fields[page]&&!opened&&search===null)lists[listKey()]=hash
  const state={...(push?{}:history.state),lists,y:scrollY,top:modal.open?modal.scrollTop:0,...position}
@@ -125,8 +126,14 @@ function remember(){
  if(all&&activeHash===location.hash&&(!hosted()||session()))storeView()
 }
 function onScroll(){
+ // A reload may capture the history entry before pagehide or the trailing timer.
+ if(!scrollTimer)remember()
  clearTimeout(scrollTimer)
- scrollTimer=setTimeout(remember,150)
+ scrollTimer=setTimeout(()=>{
+  scrollTimer=null
+  const saved=history.state
+  if(saved?.y!==scrollY||saved?.top!==(modal.open?modal.scrollTop:0))remember()
+ },150)
 }
 window.addEventListener('scroll',onScroll,{passive:true})
 modal.addEventListener('scroll',onScroll,{passive:true})
