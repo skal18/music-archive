@@ -1,3 +1,4 @@
+import {readRoute,routeHash,sortFields} from './routes.mjs'
 import {source,entity,searchPanel,bindSearch,integrate,withTracks} from './music.mjs'
 const bulkOption='<label><input type="checkbox" name="bulk"> 収録曲を楽曲に一括登録（この作品の同名曲は除く）</label>'
 import {fields,favoriteGenres,labels,record,validate,change,subset,duplicate,favorites,find,title,list,stats,profile} from './model.mjs'
@@ -49,7 +50,7 @@ const choices=k=>d[k].map(x=>[x.id,label(k,x)+(k==='album'?' / '+name('artist',x
 function library(){
  const k=page,s=stats(d)
  const filters={album:{year:[...new Set(d.album.map(x=>x.year).filter(Boolean))].sort().reverse(),artist:choices('artist'),genres:choices('genre'),rate:[5,4,3,2,1,0],status:fields.album.status[1]},live:{liveYear:[...new Set(d.live.map(x=>x.date.slice(0,4)))].sort().reverse(),artists:choices('artist'),status:fields.live.status[1]},copy:{media:['レコード','CD','その他'],status:fields.copy.status[1]},artist:{genres:choices('genre')},song:{artist:choices('artist'),genres:choices('genre')}}[k]||{}
- const sorts=['name',...['year','rate','genres','artist','date','price'].filter(f=>fields[k][f])]
+ const sorts=sortFields(k)
  return `${k==='copy'?metrics(s)+'<p>購入累計は売却済みを含みます。購入予定は除外します。</p>'+btn('wish','欲しい作品','chip'):k==='live'?'<p>参加済み '+s.past.length+' 回　'+s.years.map(([y,n])=>y+'年 '+n+'回').join('　')+'</p>':''}
  <div class="tools"><input type="search" id="search" placeholder="${labels[k]}を検索" value="${esc(q.text)}">
  ${Object.entries(filters).map(([f,a])=>`<select data-filter="${f}" aria-label="${fields[k][f]?.[0]||f}"><option value="">${fields[k][f]?.[0]||(f==='media'?'媒体':'開催年')}</option>${opts(a,q[f])}</select>`).join('')}
@@ -105,13 +106,115 @@ function render(){
  if(page==='profile')updateText()
  bindCloud()
 }
-function go(k){page=k;q={};order='';modal.close();render();scrollTo(0,0)}
+// The base page stays mounted beneath detail and search dialogs.
+let opened=null,search=null,activeHash='',scrollTimer,pendingDetail=false
+// Remember one list per library in this tab, separately for sample and personal views.
+const lists={...history.state?.lists}
+const listKey=()=>Number(sample)+'/'+page
+history.scrollRestoration='manual'
+const hashForView=()=>routeHash({page,detail:opened,q,order,rows,sample,search})
+function storeView(push=false,position={}){
+ clearTimeout(scrollTimer)
+ const hash=hashForView()
+ if(fields[page]&&!opened&&search===null)lists[listKey()]=hash
+ const state={...(push?{}:history.state),lists,y:scrollY,top:modal.open?modal.scrollTop:0,...position}
+ history[push?'pushState':'replaceState'](state,'',hash)
+ activeHash=hash
+}
+function remember(){
+ if(all&&activeHash===location.hash&&(!hosted()||session()))storeView()
+}
+function onScroll(){
+ clearTimeout(scrollTimer)
+ scrollTimer=setTimeout(remember,150)
+}
+window.addEventListener('scroll',onScroll,{passive:true})
+modal.addEventListener('scroll',onScroll,{passive:true})
+window.addEventListener('pagehide',remember)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)remember()})
+function showRoute(waitForPull=false){
+ clearTimeout(scrollTimer)
+ const pos=history.state||{}
+ const route=readRoute(location.hash,sample)
+ if(hosted()&&!session()){render();return}
+ zoom.close()
+ modal.close()
+ page=route.page
+ q=route.q
+ order=route.order
+ rows=route.rows
+ sample=route.sample&&hasDemo()
+ opened=route.detail
+ search=route.search
+ pendingDetail=false
+ if(opened&&!all[opened.kind].some(x=>x.id===opened.id&&x.sample===sample)){
+  if(waitForPull&&!sample&&session())pendingDetail=true
+  else{
+   if(page!==opened.kind){q={};order=''}
+   page=opened.kind
+   opened=null
+  }
+ }
+ render()
+ if(opened&&!pendingDetail&&by(opened.kind,opened.id))showDetail(opened.kind,opened.id)
+ else if(search!==null)showSearch()
+ scrollTo(0,pos.y||0)
+ if(modal.open)modal.scrollTop=pos.top||0
+ storeView(false,{overlay:!!pos.overlay&&!!(opened||search!==null)})
+}
+function navigateHistory(){
+ if(!all)return
+ if(modal.open&&$('#editor')&&!confirm('入力内容を保存せずに移動しますか？')){
+  storeView(true)
+  return
+ }
+ showRoute()
+}
+window.addEventListener('popstate',navigateHistory)
+window.addEventListener('hashchange',()=>{if(location.hash!==activeHash)navigateHistory()})
+function go(k,nextSample=sample){
+ remember()
+ sample=nextSample
+ page=k;opened=null;search=null;pendingDetail=false
+ const saved=readRoute(lists[listKey()]||'',sample)
+ q=saved.q;order=saved.order
+ if(saved.page===page)rows=saved.rows
+ modal.close();render();scrollTo(0,0)
+ storeView(hashForView()!==activeHash,{overlay:false})
+}
+function detail(kind,id){
+ if(opened?.kind!==kind||opened.id!==id){
+  remember()
+  opened={kind,id};search=null;pendingDetail=false
+  storeView(true,{overlay:true,top:0})
+ }
+ showDetail(kind,id)
+}
+function closeView(){
+ if($('#editor')&&modal.open&&!confirm('入力内容を保存せずに閉じますか？'))return
+ if(opened||search!==null){
+  if(history.state?.overlay){remember();modal.close();history.back();return}
+  opened=null;search=null;pendingDetail=false
+  storeView(false,{overlay:false,top:0})
+ }
+ modal.close()
+}
+function showSearch(){
+ dialog('アーカイブを検索','<input type="search" autofocus id="global" placeholder="名前・曲名・感想など"><section id="hits"></section>')
+ $('#global').value=search
+ if(search)showHits()
+}
+function showHits(){
+ $('#hits').innerHTML=Object.keys(fields).map(k=>{
+  const a=list(d,k,{text:search});return a.length?heading(labels[k])+cards(k,a,true):''
+ }).join('')||'該当なし'
+}
 function dialog(h,body){
  modal.innerHTML=`<div class="line"><h2>${esc(h)}</h2>${btn('close','閉じる ×','link')}</div>${body}`
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
-function detail(k,id){
+function showDetail(k,id){
  const x=by(k,id)
  pictures=[]
  let html=`<div class="actions">${btn('new:'+k+':'+id,'編集','primary')}${btn('delete:'+k+':'+id,'削除','danger')}${k==='copy'&&x.status==='購入予定'?btn('buy:'+id,'購入済みにする'):''}</div>`
@@ -208,15 +311,22 @@ async function commit(next,restored=false){
  busy=true
  try{
   await save(next,restored?null:undefined)
-  if(restored)checkpoint=null
+  if(restored){
+   checkpoint=null
+   for(const key of Object.keys(lists))delete lists[key]
+  }
   all=next
   if(session()){report(navigator.onLine?'変更を端末に保存 · 同期待ち':'オフライン · 端末に保存済み');schedule()}
-  if(!hasDemo())sample=false
+  if(!hasDemo()&&sample){
+   sample=false
+   q={};order=''
+   storeView()
+  }
   modal.close()
   render()
  }finally{busy=false}
 }
-modal.addEventListener('cancel',e=>{if($('#editor')&&!confirm('入力内容を保存せずに閉じますか？'))e.preventDefault()})
+modal.addEventListener('cancel',e=>{e.preventDefault();closeView()})
 document.addEventListener('click',async e=>{
  const action=e.target.closest('[data-a]')?.dataset.a
  if(!action||busy)return
@@ -224,26 +334,31 @@ document.addEventListener('click',async e=>{
  try{
  switch(a){
  case 'go':go(k);break
- case 'switch':sample=!sample;go('home');break
+ case 'switch':go('home',!sample);break
  case 'view':detail(k,id);break
- case 'close':if(!$('#editor')||confirm('入力内容を保存せずに閉じますか？'))modal.close();break
+ case 'close':closeView();break
  case 'zoom':zoom.innerHTML=btn('unzoom','閉じる ×')+image(pictures[+k]);zoom.showModal();break
  case 'unzoom':zoom.close();break
- case 'personal':sample=false;go('home');edit(k);break
+ case 'personal':go('home',false);edit(k);break
  case 'practice':edit(k,null,true);break
  case 'new':edit(k,id);break
- case 'delete':if(confirm('「'+label(k,by(k,id))+'」を削除しますか？ 元に戻せません。'))await commit(change(all,k,by(k,id),true));break
+ case 'delete':
+  if(confirm('「'+label(k,by(k,id))+'」を削除しますか？ 元に戻せません。')){
+   await commit(change(all,k,by(k,id),true))
+   showRoute()
+  }
+  break
  case 'buy':if(!confirm('所有中に変更しますか？ 購入日や価格は編集画面から記録できます。'))return;await commit(change(all,'copy',{...by('copy',k),status:'所有中'}));detail('copy',k);break
- case 'reset':go(page);break
- case 'grid':case 'rows':rows=a==='rows';render();break
- case 'wish':q={status:'購入予定'};render();break
+ case 'reset':q={};order='';render();storeView();break
+ case 'grid':case 'rows':rows=a==='rows';render();storeView();break
+ case 'wish':q={status:'購入予定'};render();storeView();break
  case 'bio':await commit({...all,bio:$('#bio').value});alert('保存しました');break
  case 'copyText':await navigator.clipboard.writeText($('#output').textContent);alert('コピーしました');break
  case 'clear':if(confirm('すべてのサンプルを削除しますか？'))await commit(subset(all));break
  case 'demo':{
  const next=demo()
  for(const j in fields)next[j].push(...all[j])
- next.bio=all.bio;await commit(next);sample=true;go('home');break
+ next.bio=all.bio;await commit(next);go('home',true);break
  }
  case 'sync':await syncNow();break
  case 'logout':{
@@ -270,24 +385,22 @@ document.addEventListener('click',async e=>{
  const test=new Image();test.src=p;await test.decode()
  }
  if(base===all&&confirm(Object.keys(fields).map(j=>labels[j]+' '+next[j].length+'件').join(' / ')+' に全件置換します。現在のデータは失われます。続行しますか？')){
- await commit(next,true);sample=hasDemo()&&!Object.keys(fields).some(j=>next[j].some(x=>!x.sample));go('home')
+ await commit(next,true);go('home',hasDemo()&&!Object.keys(fields).some(j=>next[j].some(x=>!x.sample)))
  }
  break
  }
- case 'search':dialog('アーカイブを検索','<input type="search" autofocus id="global" placeholder="名前・曲名・感想など"><section id="hits"></section>');break
+ case 'search':remember();search='';opened=null;storeView(true,{overlay:true,top:0});showSearch();break
  }
  }catch(err){alert(err.message)}
 })
 document.addEventListener('input',({target:t})=>{
- if(t.id==='search'){q.text=t.value;results()}
- if(t.id==='global')$('#hits').innerHTML=Object.keys(fields).map(k=>{
- const a=list(d,k,{text:t.value});return a.length?heading(labels[k])+cards(k,a,true):''
- }).join('')||'該当なし'
+ if(t.id==='search'){q.text=t.value;results();storeView()}
+ if(t.id==='global'){search=t.value;showHits();storeView()}
 })
 document.addEventListener('change',({target:t})=>{
  if(t.name==='artists')document.querySelector('[data-set="'+t.value+'"]').hidden=!t.checked
- if(t.dataset.filter){q[t.dataset.filter]=t.value;results()}
- if(t.id==='order'){order=t.value;results()}
+ if(t.dataset.filter){q[t.dataset.filter]=t.value;results();storeView()}
+ if(t.id==='order'){order=t.value;results();storeView()}
  if(t.dataset.allow){allow[t.dataset.allow]=t.checked;updateText()}
  if(t.id==='mode'){mode=+t.value;const bio=$('#bio')?.value;render();if($('#bio'))$('#bio').value=bio}
 })
@@ -296,7 +409,7 @@ try{
  checkpoint=await localValue('cloud')
  if(session())syncLabel='同期準備中'
  sample=hasDemo()&&!Object.keys(fields).some(k=>all[k].some(x=>!x.sample))&&!all.bio
- render()
+ showRoute(true)
  if(session())schedule(200)
  if('serviceWorker'in navigator){
   const sw=navigator.serviceWorker
@@ -471,7 +584,8 @@ function bindCloud(){
    const user=await login(fd.get('email').trim(),fd.get('password'))
    if(checkpoint&&checkpoint.uid!==user.uid){await logout();throw Error('端末の同期先が異なります')}
    report('同期準備中')
-   go('settings')
+   if(hosted()&&location.hash)showRoute(true)
+   else go('settings')
    schedule(0)
   }catch(e){report('ログイン失敗',e.message)}
   finally{form.querySelector('button').disabled=false}
@@ -521,12 +635,15 @@ async function syncNow(){
     await save(result.changed?result.next:original,result.state)
     if(result.changed){
      all=result.next
-     sample=false
-     modal.close()
-     render()
+     if(sample&&!checkpoint&&['home','settings'].includes(page)&&!opened&&search===null){
+      sample=false
+      storeView()
+     }
+     showRoute()
     }
    }finally{busy=false}
   }
+  if(pendingDetail)showRoute()
   checkpoint={...result.state,localRev:revision()}
   retries=0
   report('同期済み')

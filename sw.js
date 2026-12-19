@@ -1,5 +1,5 @@
-const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'3a5cb73bb0ca81b3'
-const assets=['./','index.html','app.mjs','cloud.mjs','sync.mjs','music.mjs','store.mjs','model.mjs','style.css','art.png','live.png','manifest.webmanifest','icon192.png','icon512.png']
+const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'24db45375d52cbb9'
+const assets=['./','index.html','app.mjs','routes.mjs','cloud.mjs','sync.mjs','music.mjs','store.mjs','model.mjs','style.css','art.png','live.png','manifest.webmanifest','icon192.png','icon512.png']
 const urls=new Set(assets.map(a=>new URL(a,self.registration.scope).href))
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(cache)
@@ -13,6 +13,7 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 self.addEventListener('fetch',e=>{
  const req=e.request,url=new URL(req.url)
  url.search=''
+ url.hash=''
  if(req.method!=='GET'||!urls.has(url.href))return
  // Keep the complete installed bundle as an offline fallback. Never cache API traffic.
  e.respondWith((async()=>{
