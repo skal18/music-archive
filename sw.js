@@ -1,0 +1,26 @@
+const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'3a5cb73bb0ca81b3'
+const assets=['./','index.html','app.mjs','cloud.mjs','sync.mjs','music.mjs','store.mjs','model.mjs','style.css','art.png','live.png','manifest.webmanifest','icon192.png','icon512.png']
+const urls=new Set(assets.map(a=>new URL(a,self.registration.scope).href))
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+ const c=await caches.open(cache)
+ await c.addAll(assets.map(a=>new Request(a,{cache:'reload'})))
+ await self.skipWaiting()
+})()))
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+ for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==cache)await caches.delete(k)
+ await self.clients.claim()
+})()))
+self.addEventListener('fetch',e=>{
+ const req=e.request,url=new URL(req.url)
+ url.search=''
+ if(req.method!=='GET'||!urls.has(url.href))return
+ // Keep the complete installed bundle as an offline fallback. Never cache API traffic.
+ e.respondWith((async()=>{
+  try{return await fetch(req,{cache:'no-cache'})}
+  catch(error){
+   const saved=await (await caches.open(cache)).match(url.href)
+   if(!saved)throw error
+   return saved
+  }
+ })())
+})
