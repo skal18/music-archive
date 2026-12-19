@@ -1,3 +1,4 @@
+import {valid,expand} from './barcode.mjs'
 import {musicFetch} from './cloud.mjs'
 import {record,validate} from './model.mjs'
 import {photo} from './store.mjs'
@@ -16,8 +17,12 @@ export const normalized=s=>s.normalize('NFKC').trim().toLowerCase()
 const existing=(d,k,id)=>d[k].find(x=>x.mbid&&x.mbid.toLowerCase()===id)
 const matchManual=(d,k,name,artist)=>d[k].filter(x=>!x.mbid&&normalized(x.name)===normalized(name)&&x.artist===artist)
 const quote=s=>'"'+s.replace(/["\\]/g,'\\$&')+'"'
-export function query(k,{title='',artist='',barcode='',media=''}){
+export function query(k,{title='',artist='',barcode='',media='',catalog=''}){
  const parts=[]
+ if(catalog){
+  if(title||artist||barcode)throw Error('規格品番は作品名・アーティスト名・バーコードを空にして検索してください。')
+  parts.push('catno:'+quote(catalog))
+ }
  if(title)parts.push((k==='album'?'releasegroup':'release')+':'+quote(title))
  if(artist)parts.push('artist:'+quote(artist))
  if(barcode){
@@ -59,7 +64,7 @@ function cached(url,ttl,signal,load){
   if(!--entry.users)entry.controller.abort()
  })
 }
-function api(k,params,signal){
+export function api(k,params,signal){
  const url=endpoint({kind:entity[k],...params})
  return cached(url,params.id?1800000:300000,signal,async shared=>{
   const contact=globalThis.sessionStorage?.getItem('mb-contact')
@@ -71,7 +76,7 @@ function api(k,params,signal){
  })
 }
 const lookup=(k,id,signal)=>api(k,{id},signal)
-function artwork(k,id,signal){
+export function artwork(k,id,signal){
  const url=cover(k,id)
  return cached(url,3600000,signal,async shared=>{
   const res=await musicFetch(url,{signal:shared})
@@ -201,23 +206,23 @@ export function integrate(base,draft,bulk){
  return validate(next)
 }
 export function searchPanel(k){
- return `<details id="music"><summary>MusicBrainz で検索</summary>
+ return `${k==='copy'?'<section id="scan"></section><label><input type="checkbox" id="continuous"> 連続読み取り</label><div id="basket"></div>':''}<details id="music"><summary>MusicBrainz で検索</summary>
  <small>検索語を MusicBrainz に送信します。画像は Cover Art Archive 提供。著作権は各権利者に帰属します。</small>
  ${k==='artist'?'':'<input maxlength="120" placeholder="作品名" aria-label="作品名で検索" name="title">'}
  <input maxlength="120" placeholder="アーティスト名" aria-label="アーティスト名で検索" name="artist">
- ${k==='copy'?'<input maxlength="24" inputmode="numeric" name="barcode" aria-label="バーコード検索" placeholder="バーコード番号"><select name="media" aria-label="媒体"><option value="">すべての媒体</option><option>レコード</option><option>CD</option></select>':''}
+ ${k==='copy'?'<input maxlength="24" inputmode="numeric" name="barcode" aria-label="バーコード検索" placeholder="バーコード番号"><input maxlength="120" name="catalog" placeholder="規格品番のみで検索" aria-label="規格品番検索"><select name="media" aria-label="媒体"><option value="">すべての媒体</option><option>レコード</option><option>CD</option></select>':''}
  <button type="button" class="primary" id="lookup">検索</button>
  <button type="button" class="cancelMusic" hidden>キャンセル</button>
  <small role="status"></small>
  <input hidden class="contact" aria-label="MusicBrainz に送信する連絡先（タブ内で保持）" placeholder="送信する連絡先 URL またはメール（タブ内で保持）">
  <button type="button" class="retryMusic" hidden>再試行</button><div class="matches"></div></details>`
 }
-function description(k,x){
+export function description(k,x){
  if(k==='artist')return join([x.type,x.country,x['life-span']?.begin&&(x.type==='Person'?'生年月日 ':'開始 ')+x['life-span'].begin,x.disambiguation])
  if(k==='album')return join([credits(x),x['first-release-date'],x['primary-type'],...(x['secondary-types']||[]),x.disambiguation])
  return join([credits(x),formats(x),x.country,x.date,x.disambiguation,labels(x),catalog(x),x.barcode,x.status])
 }
-export function bindSearch(panel,k,d,sample,esc,onPick){
+export function bindSearch(panel,k,d,sample,esc,onPick,bulk){
  const out=panel.querySelector('.matches'),status=panel.querySelector('small[role]'),button=panel.querySelector('button')
  const modal=panel.closest('dialog')
  const cancel=panel.querySelector('.cancelMusic'),retry=panel.querySelector('.retryMusic')
@@ -278,7 +283,16 @@ export function bindSearch(panel,k,d,sample,esc,onPick){
  async function search(signal,q,offset=0){
   status.textContent='検索中…'
   if(!offset){thumbs.disconnect();out.replaceChildren()}
-  const data=await api(k,{q,offset},signal)
+  let data=await api(k,{q,offset},signal)
+  // Some releases are indexed with a padded GTIN or expanded UPC.
+  if(k==='copy'&&!offset&&!data.count&&/^barcode:\d+$/.test(q)){
+   const code=q.slice(8)
+   const alternate=code.length===8?expand(code):code.length===12?'0'+code:code.startsWith('0')?code.slice(1):''
+   if(valid(alternate)){
+    q='barcode:'+alternate
+    data=await api(k,{q,offset},signal)
+   }
+  }
   signal.throwIfAborted()
   const rows=data[entity[k]+'s']||[]
   out.querySelector('.moreMusic')?.remove()
@@ -292,13 +306,20 @@ export function bindSearch(panel,k,d,sample,esc,onPick){
     thumbs.observe(row.firstChild)
    }
    row.onclick=()=>{
+    if(bulk?.pick(x))return
     const plan=planImport(k,x,d,sample)
     if(plan)onPick(plan)
    }
    out.append(row)
+   if(k==='artist'&&bulk){
+    const b=document.createElement('button')
+    b.textContent='作品をまとめて登録'
+    b.onclick=()=>bulk.artist(x)
+    out.append(b)
+   }
   }
   const end=offset+rows.length
-  status.textContent=rows.length?end+' 件を表示中 / '+data.count+' 件':'候補がありません。検索条件を変えてください。'
+  status.textContent=rows.length?end+' 件を表示中 / '+data.count+' 件':'候補がありません。別の条件で検索するか手入力してください。'
   if(rows.length&&end<data.count&&end<=9990){
    const more=document.createElement('button')
    more.type='button';more.className='moreMusic';more.textContent='さらに表示'
@@ -307,9 +328,33 @@ export function bindSearch(panel,k,d,sample,esc,onPick){
   }
  }
  button.onclick=()=>{
+  bulk?.stop()
   controller?.abort()
   const inputs=Object.fromEntries([...panel.querySelectorAll('[name]')].map(i=>[i.name,i.value.trim()]))
   run(signal=>search(signal,query(k,inputs)))
+ }
+ if(k==='copy'){
+  panel.querySelector('summary').addEventListener('click',()=>panel.classList.remove('scanned'))
+  const change=document.createElement('button')
+  change.type='button';change.className='changeSearch';change.textContent='作品名・規格品番で検索'
+  change.onclick=()=>{panel.classList.remove('scanned');barcode.value='';panel.querySelector('[name=title]').focus()}
+  out.before(change)
+  const barcode=panel.querySelector('[name=barcode]')
+  const other=()=>panel.querySelectorAll('[name=artist],[name=title],[name=catalog]')
+  barcode.oninput=()=>{if(barcode.value)for(const input of other())input.value=''}
+  for(const input of other())input.oninput=()=>{
+   if(!input.value)return
+   barcode.value=''
+   for(const f of other())if((f.name==='catalog')!==(input.name==='catalog'))f.value=''
+  }
+  bulk?.connect(code=>{
+   if(button.disabled)cancel.click()
+   panel.classList.add('scanned')
+   panel.open=true
+   barcode.value=code;barcode.oninput()
+   panel.querySelector('[name=media]').value=''
+   button.click()
+  },()=>{controller?.abort();toggle(false);out.replaceChildren();status.textContent='';barcode.value='';panel.open=false;panel.classList.remove('scanned')})
  }
  panel.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.matches('input')){e.preventDefault();button.click()}}
 }

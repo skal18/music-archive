@@ -1,3 +1,4 @@
+import {batchUI} from './batch.mjs'
 import {readRoute,routeHash,sortFields} from './routes.mjs'
 import {source,entity,searchPanel,bindSearch,integrate,withTracks} from './music.mjs'
 const bulkOption='<label><input type="checkbox" name="bulk"> 収録曲を楽曲に一括登録（この作品の同名曲は除く）</label>'
@@ -171,7 +172,7 @@ function showRoute(waitForPull=false){
 }
 function navigateHistory(){
  if(!all)return
- if(modal.open&&$('#editor')&&!confirm('入力内容を保存せずに移動しますか？')){
+ if(modal.open&&$('#editor,#basket,.confirmation')&&!confirm('入力内容を保存せずに移動しますか？')){
   storeView(true)
   return
  }
@@ -198,7 +199,7 @@ function detail(kind,id){
  showDetail(kind,id)
 }
 function closeView(){
- if($('#editor')&&modal.open&&!confirm('入力内容を保存せずに閉じますか？'))return
+ if($('#editor,#basket,.confirmation')&&modal.open&&!confirm('入力内容を保存せずに閉じますか？'))return
  if(opened||search!==null){
   if(history.state?.overlay){remember();modal.close();history.back();return}
   opened=null;search=null;pendingDetail=false
@@ -226,6 +227,7 @@ function showDetail(k,id){
  pictures=[]
  let html=`<div class="actions">${btn('new:'+k+':'+id,'編集','primary')}${btn('delete:'+k+':'+id,'削除','danger')}${k==='copy'&&x.status==='購入予定'?btn('buy:'+id,'購入済みにする'):''}</div>`
  const related=(l,j,a)=>a.length?heading(l+'（'+a.length+'）')+cards(j,a,true):''
+ if(k==='artist')html+=btn('works:'+id,'作品をまとめて登録')
  if(k==='song'||k==='copy'&&!x.photo)html+=preview(art(x))
  for(const [f,[l,t='text']] of Object.entries(fields[k])){
  const v=x[f]
@@ -247,6 +249,13 @@ function showDetail(k,id){
  if(x.coverSource||k==='copy'&&!x.photo&&by('album',x.album)?.coverSource)html+='<small>画像提供 Cover Art Archive · 著作権は各権利者に帰属します。</small>'
  dialog(label(k,x)+(sample?' ・ サンプル':''),html)
 }
+function scanNext(){
+ edit('copy',null,true)
+ $('#scan .camera').click()
+}
+function batch(allow=()=>true){
+ return batchUI({modal,esc,dialog,read:()=>all,commit,sample,allow,review:scanNext})
+}
 function edit(k,id,confirmed=false){
  if(sample&&!id&&!confirmed)return dialog('追加先を選択','<p>サンプルは一括削除の対象です。自分の記録は別のライブラリに保存されます。</p>'+btn('personal:'+(k||''),'自分の記録に追加','primary')+btn('practice:'+(k||''),'サンプルで試す'))
  const dep=k==='copy'?'album':['song','album','live'].includes(k)?'artist':null
@@ -255,9 +264,10 @@ function edit(k,id,confirmed=false){
   if(!searchable)return
   let dirty=false
   $('#editor')?.addEventListener('input',()=>dirty=true)
+  const allow=()=>!dirty||confirm('手入力の内容を破棄し、検索結果を開きますか？')
   bindSearch($('#music'),k,d,sample,esc,pick=>{
-   if(!dirty||confirm('手入力の内容を破棄し、検索結果を開きますか？'))review(k,pick)
-  })
+   if(allow())review(k,pick)
+  },batch(allow))
  }
  if(dep&&!d[dep].length){
  dialog(labels[k]+'を追加',(searchable?searchPanel(k):'')+'<p>手入力の場合は先に'+labels[dep]+'を登録してください。</p>'+btn('practice:'+dep,labels[dep]+'を登録','primary'))
@@ -348,6 +358,17 @@ document.addEventListener('click',async e=>{
  case 'unzoom':zoom.close();break
  case 'personal':go('home',false);edit(k);break
  case 'practice':edit(k,null,true);break
+ case 'works':{
+  const artist=by('artist',k)
+  if(artist.mbid)batch().artist(artist)
+  else{
+   edit('artist',null,true)
+   $('#music').open=true
+   $('#music [name=artist]').value=artist.name
+   $('#lookup').click()
+  }
+  break
+ }
  case 'new':edit(k,id);break
  case 'delete':
   if(confirm('「'+label(k,by(k,id))+'」を削除しますか？ 元に戻せません。')){
@@ -355,7 +376,12 @@ document.addEventListener('click',async e=>{
    showRoute()
   }
   break
- case 'buy':if(!confirm('所有中に変更しますか？ 購入日や価格は編集画面から記録できます。'))return;await commit(change(all,'copy',{...by('copy',k),status:'所有中'}));detail('copy',k);break
+ case 'buy':
+  if(!by('copy',k).type){
+   alert('版が未指定です。実物に合わせて所有形態・版と所有状況を選んでください。')
+   edit('copy',k);break
+  }
+  if(!confirm('所有中に変更しますか？ 購入日や価格は編集画面から記録できます。'))return;await commit(change(all,'copy',{...by('copy',k),status:'所有中'}));detail('copy',k);break
  case 'reset':q={};order='';render();storeView();break
  case 'grid':case 'rows':rows=a==='rows';render();storeView();break
  case 'wish':q={status:'購入予定'};render();storeView();break
@@ -436,6 +462,7 @@ function review(k,{draft,old,jobs}){
  <div class="importProgress"><small role="status"></small><button type="button" class="link stop">取得を中止</button>
  <button type="button" class="link retry" hidden>再試行</button></div>
  <form id="editor"><div class="save"><button class="primary">保存する</button></div></form>`)
+ if(k==='copy')$('#editor .save').insertAdjacentHTML('beforeend','<button value="again">保存して次を読み取る</button>')
  const form=$('#editor'),status=$('.importProgress small'),stop=$('.importProgress .stop'),retry=$('.importProgress .retry')
  const field=name=>form.querySelector('[data-field="'+name+'"]')
  const edited=e=>dirty.add(e.target.name)
@@ -493,7 +520,7 @@ function review(k,{draft,old,jobs}){
    const block=field(j.key+'.'+f)
    if(block)block.querySelector('small').textContent=({pending:'取得中',error:'取得失敗',cancel:'中止'})[j.state]||''
   }
-  form.querySelector('.save button').disabled=!!draft.copy&&!draft.copy.album
+  for(const button of form.querySelectorAll('.save button'))button.disabled=!!draft.copy&&!draft.copy.album
  }
  function launch(){
   addFields()
@@ -550,7 +577,8 @@ function review(k,{draft,old,jobs}){
    if(all!==base)throw Error('データが変わりました。再検索してください。')
    if(k==='copy'&&duplicate(d,rows.copy)&&!confirm('同じ作品・形態・版があります。保存しますか？'))return
    await commit(integrate(base,rows,fd.has('bulk')))
-   detail(k,rows[k].id)
+   if(e.submitter?.value==='again')scanNext()
+   else detail(k,rows[k].id)
   }catch(err){alert(err.message)}
  }
 }
@@ -615,7 +643,7 @@ async function syncNow(){
  const user=session()
  if(!user||syncing)return
  if(!navigator.onLine){report('オフライン · 端末に保存済み');return}
- const editing=()=>busy||!!$('#editor')&&modal.open||($('#bio')&&$('#bio').value!==all.bio)||!!$('#restore')?.files.length
+ const editing=()=>busy||!!$('#editor,#basket,.confirmation')&&modal.open||($('#bio')&&$('#bio').value!==all.bio)||!!$('#restore')?.files.length
  if(editing()){report('入力後に同期します');schedule(5000);return}
  syncing=true
  const original=all
