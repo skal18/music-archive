@@ -113,7 +113,7 @@ function render(){
  }
  d=subset(all,sample)
  const sections=Object.keys(pages).filter(k=>k!=='more')
- $('aside').innerHTML=`<div class="brand"><img src="icon192.png" alt="">My Music<br>Archive</div>${sections.map(k=>(k==='artist'?'<h4>LIBRARY</h4>':k==='analysis'?'<h4>PERSONAL</h4>':'')+nav(k)).join('')}<footer><i></i> ローカル保存</footer>`
+ $('aside').innerHTML=`<div class="brand"><img src="brand.png" alt="">My Music<br>Archive</div>${sections.map(k=>(k==='artist'?'<h4>LIBRARY</h4>':k==='analysis'?'<h4>PERSONAL</h4>':'')+nav(k)).join('')}<footer><i></i> ローカル保存</footer>`
  $('nav').innerHTML=['home','album','copy','live','more'].map(nav).join('')
  $('header').innerHTML=`<h2>${pages[page]}</h2><div>${hasDemo()?btn('switch',sample?'サンプル表示中 ⇄':'自分の記録 ⇄','switch'):''}${btn('search',icon('search')+'<span class="sr">横断検索</span>','plain')}${btn('new:'+(fields[page]?page:''),icon('plus')+' 追加','primary')}</div>`
  main.innerHTML=fields[page]?library():({home,analysis,profile:intro,settings,more:()=>sections.slice(1).map(nav).join('')})[page]()
