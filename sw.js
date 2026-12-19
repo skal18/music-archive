@@ -1,5 +1,5 @@
-const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'5bba6ef5e6af7881'
-const assets=['./','index.html','app.mjs','routes.mjs','cloud.mjs','sync.mjs','music.mjs','batch.mjs','barcode.mjs','store.mjs','model.mjs','style.css','art.png','live.png','manifest.webmanifest','icon192.png','icon512.png']
+const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'7b37325e8c32bfb5'
+const assets=['./','index.html','app.mjs','routes.mjs','cloud.mjs','sync.mjs','music.mjs','providers.mjs','provenance.mjs','batch.mjs','barcode.mjs','store.mjs','model.mjs','style.css','art.png','live.png','manifest.webmanifest','icon192.png','icon512.png']
 const urls=new Set(assets.map(a=>new URL(a,self.registration.scope).href))
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(cache)

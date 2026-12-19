@@ -184,8 +184,10 @@ dialog{padding-inline:16px}
 
 
 .work>label{margin:0;min-height:68px}
-#music:not(.scanned) .changeSearch,#music.scanned :is([name=artist],[name=title],[name=catalog]){display:none}
-#music .changeSearch{color:#ff866a;background:none;padding:4px 0}
-#modal:has(#continuous:checked) #basket:not(:has([data-task=review])) [data-task=next]{display:none}
-#modal:has(#continuous:checked):has([data-task=review]) #scan .camera:not([hidden]){display:none}
-#modal:has(.scanBox:not([hidden])) #basket [data-task=next]{display:none}
+#music .result,.draft:not(:empty),#basket>div{border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+#music .result input[type=checkbox]{display:inline-block;width:22px;height:22px;vertical-align:middle}
+#music .result a,#basket a,.draft a{font-size:12px;margin-right:10px}
+#music .draft label{display:block;margin:8px 0}
+#music .draft textarea{width:100%;min-height:130px}
+#music .result:has(input) .candidate{width:calc(100% - 36px);vertical-align:middle}
+#basket button{white-space:normal;overflow-wrap:anywhere;max-width:100%}

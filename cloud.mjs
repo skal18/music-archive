@@ -63,10 +63,11 @@ export function cloudAPI(uid){
   upload:(id,blob)=>request('/functions/v1/music-archive?image='+id+'&bytes='+blob.size,{image:true,body:blob,signal:timeout(50000)})
  }
 }
-export async function musicFetch(url,options){
- if(!hosted()&&(typeof localStorage==='undefined'||!session()))return fetch(url,options)
+export async function catalogueFetch(args,signal){
  const uid=session()?.uid
- if(!uid)throw Error('設定からログインしてください。')
- const headers={apikey:publishable,Authorization:'Bearer '+await token(uid)}
- return fetch(host+'/functions/v1/music-archive?'+url.split('?')[1],{headers,signal:AbortSignal.any([options.signal,timeout(45000)]),cache:'no-store',redirect:'error'})
+ if(!uid)throw Error('再ログインしてください。')
+ return fetch(host+'/functions/v1/music-archive?discogs=1',{
+  method:'POST',headers:{apikey:publishable,Authorization:'Bearer '+await token(uid),'Content-Type':'application/json'},
+  body:JSON.stringify(args),cache:'no-store',redirect:'error',signal
+ })
 }

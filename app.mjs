@@ -1,6 +1,5 @@
-import {batchUI} from './batch.mjs'
 import {readRoute,routeHash,sortFields} from './routes.mjs'
-import {source,entity,searchPanel,bindSearch,integrate,withTracks} from './music.mjs'
+import {entity,searchPanel,bindSearch,withTracks} from './music.mjs'
 const bulkOption='<label><input type="checkbox" name="bulk"> 収録曲を楽曲に一括登録（この作品の同名曲は除く）</label>'
 import {fields,favoriteGenres,labels,record,validate,change,subset,duplicate,favorites,find,title,list,stats,profile} from './model.mjs'
 import {session,hosted,login,logout,cloudAPI} from './cloud.mjs'
@@ -227,15 +226,15 @@ function showDetail(k,id){
  pictures=[]
  let html=`<div class="actions">${btn('new:'+k+':'+id,'編集','primary')}${btn('delete:'+k+':'+id,'削除','danger')}${k==='copy'&&x.status==='購入予定'?btn('buy:'+id,'購入済みにする'):''}</div>`
  const related=(l,j,a)=>a.length?heading(l+'（'+a.length+'）')+cards(j,a,true):''
- if(k==='artist')html+=btn('works:'+id,'作品をまとめて登録')
+ if(k==='artist')html+=btn('works:'+id,'作品をまとめて確認')
  if(k==='song'||k==='copy'&&!x.photo)html+=preview(art(x))
  for(const [f,[l,t='text']] of Object.entries(fields[k])){
  const v=x[f]
- if(f==='name'||!v||!String(v).length)continue
+ if(f==='mbid'||f==='name'||!v||!String(v).length)continue
  if(t==='image'||t==='images'){html+=(t==='images'?v:[v]).map(preview).join('');continue}
  if(t==='sets'){for(const [a,n] of Object.entries(v))if(n)html+=`<p>${esc(name('artist',a))}</p><article>${esc(n)}</article>`;continue}
  const link=u=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)} ↗</a>`
- const value=f==='links'?v.split('\n').filter(Boolean).map(link).join('\n'):f==='mbid'?link(source(k,v)):t==='url'?link(v):t==='rate'?'★'.repeat(v):t==='number'?yen(v):typeof t==='string'&&'@*'.includes(t[0])?[v].flat().map(a=>btn('view:'+t.slice(1)+':'+a,esc(name(t.slice(1),a)),'chip')).join(''):esc(v)
+ const value=f==='links'?v.split('\n').filter(Boolean).map(link).join('\n'):t==='url'?link(v):t==='rate'?'★'.repeat(v):t==='number'?yen(v):typeof t==='string'&&'@*'.includes(t[0])?[v].flat().map(a=>btn('view:'+t.slice(1)+':'+a,esc(name(t.slice(1),a)),'chip')).join(''):esc(v)
  html+=`<div class="field"><small>${l}</small><article>${value}</article></div>`
  }
  if(k==='artist'||k==='genre'){
@@ -249,25 +248,13 @@ function showDetail(k,id){
  if(x.coverSource||k==='copy'&&!x.photo&&by('album',x.album)?.coverSource)html+='<small>画像提供 Cover Art Archive · 著作権は各権利者に帰属します。</small>'
  dialog(label(k,x)+(sample?' ・ サンプル':''),html)
 }
-function scanNext(){
- edit('copy',null,true)
- $('#scan .camera').click()
-}
-function batch(allow=()=>true){
- return batchUI({modal,esc,dialog,read:()=>all,commit,sample,allow,review:scanNext})
-}
 function edit(k,id,confirmed=false){
  if(sample&&!id&&!confirmed)return dialog('追加先を選択','<p>サンプルは一括削除の対象です。自分の記録は別のライブラリに保存されます。</p>'+btn('personal:'+(k||''),'自分の記録に追加','primary')+btn('practice:'+(k||''),'サンプルで試す'))
  const dep=k==='copy'?'album':['song','album','live'].includes(k)?'artist':null
  const searchable=!id&&entity[k]
  function connect(){
   if(!searchable)return
-  let dirty=false
-  $('#editor')?.addEventListener('input',()=>dirty=true)
-  const allow=()=>!dirty||confirm('手入力の内容を破棄し、検索結果を開きますか？')
-  bindSearch($('#music'),k,d,sample,esc,pick=>{
-   if(allow())review(k,pick)
-  },batch(allow))
+  bindSearch($('#music'),k,esc,d)
  }
  if(dep&&!d[dep].length){
  dialog(labels[k]+'を追加',(searchable?searchPanel(k):'')+'<p>手入力の場合は先に'+labels[dep]+'を登録してください。</p>'+btn('practice:'+dep,labels[dep]+'を登録','primary'))
@@ -278,6 +265,7 @@ function edit(k,id,confirmed=false){
  const x=current
  let h=''
  for(const [f,[l,t='text',req]] of Object.entries(fields[k])){
+ if(f==='mbid')continue
  const v=x[f],attr='name="'+f+'" '+(req?'required':'')
  let control
  if(Array.isArray(t))control=`<select ${attr}>${opts(t,v)}</select>`
@@ -303,6 +291,7 @@ function edit(k,id,confirmed=false){
  form.querySelector('button').disabled=true
  try{
  for(const [f,[,t='text']] of Object.entries(fields[k])){
+ if(f==='mbid')continue
  if(t==='images'||t==='image'){
  const old=[x[f]].flat().filter((p,i)=>p&&!fd.getAll('drop'+f).includes(String(i)))
  const added=[]
@@ -360,13 +349,10 @@ document.addEventListener('click',async e=>{
  case 'practice':edit(k,null,true);break
  case 'works':{
   const artist=by('artist',k)
-  if(artist.mbid)batch().artist(artist)
-  else{
-   edit('artist',null,true)
-   $('#music').open=true
-   $('#music [name=artist]').value=artist.name
-   $('#lookup').click()
-  }
+  edit('artist',null,true)
+  $('#music').open=true
+  $('#music [name=artist]').value=artist.name
+  $('#lookup').click()
   break
  }
  case 'new':edit(k,id);break
@@ -455,134 +441,6 @@ try{
   sw.register('./sw.js',{updateViaCache:'none'}).catch(console.warn)
  }
 }catch(err){main.textContent='起動できません。ブラウザの保存設定を確認してください。 '+err.message}
-function review(k,{draft,old,jobs}){
- if(old)return detail(k,old.id)
- const base=all,dirty=new Set(),shown=new Set()
- dialog(labels[k]+'を確認',`<small>MusicBrainz から取得 · 変更は保存時にまとめて反映します。未登録のジャンルは追加されます。</small>
- <div class="importProgress"><small role="status"></small><button type="button" class="link stop">取得を中止</button>
- <button type="button" class="link retry" hidden>再試行</button></div>
- <form id="editor"><div class="save"><button class="primary">保存する</button></div></form>`)
- if(k==='copy')$('#editor .save').insertAdjacentHTML('beforeend','<button value="again">保存して次を読み取る</button>')
- const form=$('#editor'),status=$('.importProgress small'),stop=$('.importProgress .stop'),retry=$('.importProgress .retry')
- const field=name=>form.querySelector('[data-field="'+name+'"]')
- const edited=e=>dirty.add(e.target.name)
- form.addEventListener('input',edited)
- form.addEventListener('change',edited)
- function addFields(){
- for(const [key,x] of Object.entries(draft)){
-  if(shown.has(key))continue
-  shown.add(key)
-  let html='<h3>'+labels[key]+(key===k?'':' ・ 同時登録')+'</h3>'
-  for(const [f,[l,t='text']] of Object.entries(fields[key])){
-   if(['rate','era','why','note','tracks'].includes(f))continue
-   const v=x[f],attr='name="'+key+'.'+f+'"'
-   let input
-   if(t==='image')input='<span class="artwork"></span>'
-   else if(t==='memo')input=`<textarea ${attr}>${esc(v)}</textarea>`
-   else if(Array.isArray(t))input=`<select ${attr}>${opts(t,v)}</select>`
-   else if(t.startsWith('@')){
-    const ref=t.slice(1)
-    input='<span class="relation">'+esc(draft[ref]?.name||choices(ref).find(([id])=>id===v)?.[1]||'')+(draft[ref]?'（同時登録）':v?'（登録済み）':'')+'</span>'
-   }
-   else if(f==='genres')input=`<input ${attr} value="${esc(v.join(', '))}" placeholder="カンマ区切り">`
-   else input=`<input ${attr} value="${esc(v)}" ${f==='name'?'required':''}>`
-   html+=`<label class="input" data-field="${key}.${f}"><b>${l} <small></small></b>${input}</label>`
-   if(f==='tracklist')html+=bulkOption
-  }
-  form.querySelector('.save').insertAdjacentHTML('beforebegin',html)
- }
- }
- function patch(key,values){
-  for(const [f,v] of Object.entries(values)){
-   const name=key+'.'+f,block=field(name)
-   if(dirty.has(name)||!block)continue
-   draft[key][f]=v
-   if(f==='photo'){
-    block.querySelector('.artwork').innerHTML=image(v)+'<input type="checkbox" name="'+name+'" checked> この画像を保存'
-   }else if(f==='album'){
-    block.querySelector('.relation').textContent=draft.album?draft.album.name+'（同時登録）':by('album',v).name+'（登録済み）'
-   }else{
-    const el=form.elements.namedItem(name),value=Array.isArray(v)?v.join(', '):v
-    if(el&&el.value!==value)el.value=value
-   }
-  }
- }
- let controller
- const running=()=>jobs.some(j=>j.state==='pending')
- function progress(){
-  const waiting=jobs.filter(j=>j.state==='pending'),failed=jobs.filter(j=>j.state==='error')
-  stop.hidden=!waiting.length
-  retry.hidden=!!waiting.length||jobs.every(j=>j.state==='done')
-  status.textContent=[waiting.length?'取得中 · '+waiting.map(j=>j.label).join('、'):'',
-   failed.length?'取得失敗 · '+failed.map(j=>j.label).join('、')+' '+failed[0].error:'',
-   jobs.some(j=>j.state==='cancel')?'取得を中止しました。':''].filter(Boolean).join(' / ')||'取得完了'
-  for(const j of jobs)for(const f of j.fields){
-   const block=field(j.key+'.'+f)
-   if(block)block.querySelector('small').textContent=({pending:'取得中',error:'取得失敗',cancel:'中止'})[j.state]||''
-  }
-  for(const button of form.querySelectorAll('.save button'))button.disabled=!!draft.copy&&!draft.copy.album
- }
- function launch(){
-  addFields()
-  const signal=controller.signal
-  for(const job of jobs.filter(j=>!j.state)){
-   job.state='pending'
-   job.run(signal).then(values=>{
-    if(signal.aborted||!form.isConnected||!modal.open)return
-    job.state='done'
-    patch(job.key,values)
-    if(job.fields.includes('photo')&&!values.photo)field(job.key+'.photo').querySelector('.artwork').textContent='画像なし'
-    launch()
-   }).catch(e=>{
-    if(signal.aborted)return
-    job.state='error'
-    job.error=e instanceof TypeError?'接続を確認してください。':e.message
-    progress()
-   })
-  }
-  progress()
- }
- stop.onclick=()=>{
-  controller.abort()
-  for(const j of jobs)if(j.state==='pending')j.state='cancel'
-  progress()
- }
- retry.onclick=()=>{
-  for(const j of jobs)if(j.state!=='done')j.state=''
-  controller=new AbortController()
-  launch()
- }
- const observer=new MutationObserver(()=>{
-  if(!form.isConnected||!modal.open){controller.abort();observer.disconnect()}
- })
- observer.observe(modal,{attributes:true,attributeFilter:['open'],childList:true})
- retry.onclick()
- form.onsubmit=async e=>{
-  e.preventDefault()
-  if(draft.copy&&!draft.copy.album)return
-  if(running()){
-   if(!confirm('取得を中止し、現在の入力内容だけを保存しますか？'))return
-   stop.onclick()
-  }
-  const fd=new FormData(e.currentTarget),rows={}
-  for(const [key,x] of Object.entries(draft)){
-   const row=rows[key]={...x}
-   for(const f of Object.keys(fields[key])){
-    const value=fd.get(key+'.'+f)?.trim()
-    if(value!=null&&f!=='photo')row[f]=f==='genres'?value.split(/[,、]/).map(s=>s.trim()).filter(Boolean):value
-   }
-   if(x.photo&&!fd.has(key+'.photo')){row.photo='';row.coverSource=''}
-  }
-  try{
-   if(all!==base)throw Error('データが変わりました。再検索してください。')
-   if(k==='copy'&&duplicate(d,rows.copy)&&!confirm('同じ作品・形態・版があります。保存しますか？'))return
-   await commit(integrate(base,rows,fd.has('bulk')))
-   if(e.submitter?.value==='again')scanNext()
-   else detail(k,rows[k].id)
-  }catch(err){alert(err.message)}
- }
-}
-
 function cloudPanel(){
  const signed=!!session()
  return `<section class="panel cloud"><h2>クラウド同期</h2>
