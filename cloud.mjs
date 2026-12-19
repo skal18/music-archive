@@ -15,7 +15,8 @@ async function call(path,{token,method='POST',body,signal,image=false}={}){
  if(!res.ok){
   const error=await res.json().catch(()=>({}))
   const message=String(error.message||'')
-  const reason=message.includes('image quota')?'画像容量の上限に達しました':
+  const reason=message.includes('client update required')?'同期には最新版が必要です。入力を保存し、オンラインで再読み込みしてください。':
+   message.includes('image quota')?'画像容量の上限に達しました':
    message.includes('batch too large')?'一度の変更が4MBを超えています':
    message.includes('owner required')?'本人確認に失敗しました':
    res.status===401?'再ログインしてください':res.status===403?'アクセスが拒否されました':
@@ -59,7 +60,7 @@ export function cloudAPI(uid){
  const rpc=(name,body)=>request('/rest/v1/rpc/music_archive_'+name,{body})
  const path=id=>bucket+uid+'/'+id
  const download=id=>request(storage+'authenticated/'+path(id),{image:true,method:'GET'})
- return {uid,download,sync:(cursor_rev,changes)=>rpc('sync',{cursor_rev,changes}),usage:()=>rpc('usage',{}),
+ return {uid,download,sync:(cursor_rev,changes)=>rpc('sync',{cursor_rev,changes:changes.length?{version:15,rows:changes}:[]}),usage:()=>rpc('usage',{}),
   upload:(id,blob)=>request('/functions/v1/music-archive?image='+id+'&bytes='+blob.size,{image:true,body:blob,signal:timeout(50000)})
  }
 }

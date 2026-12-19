@@ -191,3 +191,68 @@ dialog{padding-inline:16px}
 #music .draft textarea{width:100%;min-height:130px}
 #music .result:has(input) .candidate{width:calc(100% - 36px);vertical-align:middle}
 #basket button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+/* Live archive */
+.liveTabs,.dateRow,.trackActions,.played,.timeline h2{display:flex;gap:8px;align-items:center}
+.liveTabs{flex-wrap:wrap}
+.liveTabs button{border-radius:22px}
+.timeline{margin-top:30px}
+.timeline h2{gap:14px;margin-bottom:16px;font-size:24px}
+.timeline h2:before{content:'';width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.timeline h2:after{content:'';flex:1;height:1px;background:var(--line)}
+.live.cards:not(.rows){grid-template-columns:repeat(auto-fill,minmax(min(285px,100%),1fr))}
+.live.cards:not(.rows) .pic{aspect-ratio:1.8;object-position:50% 40%;border-radius:12px}
+.liveTag{position:absolute;top:12px;left:12px;font-size:12px;background:#18181be8;padding:4px 10px;border-radius:22px;color:#ffab90}
+.rows .liveTag{position:static;order:2;flex-shrink:0}
+.concert{margin:14px 0}
+.concert .preview{width:100%;max-width:none}
+.concert .pic{aspect-ratio:2.05;object-position:center 40%;border-radius:12px}
+.concertInfo{margin:12px 0}
+.concertInfo>span,.performance>small,.annual b,.concertHeading,.played em{color:#ff916c}
+.concertHeading,dialog details{margin:22px 0 10px}
+dialog summary{cursor:pointer}
+.performance,.trackEdit{padding:14px;border-radius:12px;border:1px solid var(--line);margin:12px 0;background:#151518}
+.performance .line{margin:0}
+.performance h4{margin:18px 0 4px;color:#ff916c}
+.played{padding:8px 0;border-top:1px solid var(--line);gap:14px}
+.played span{color:var(--muted);font-size:13px}
+.played .link{color:white;text-align:left;font-size:15px}
+.played em,.played small{margin-left:auto}
+.gallery,.annual{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}
+.gallery .preview{width:100%;max-width:none}
+.annual .panel{margin:0}
+.dateRow{margin:8px 0}
+.dateRow button{flex:none}
+.trackEdit{background:#1d1d20;padding:10px;counter-increment:songs}
+.tracks{counter-reset:songs}
+.trackEdit:before{content:counter(songs,decimal-leading-zero);color:#ff916c;font-size:12px}
+.trackEdit select,.trackEdit input,.trackActions{margin-top:6px}
+.trackActions{gap:5px;flex-wrap:wrap}
+.trackActions button{padding:9px 10px}
+.trackActions label{margin:0 auto 0 0;font-size:13px}
+.trackActions input{accent-color:var(--accent)}
+#editor:has(#stages) h3{color:#ff916c;padding-top:14px}
+#editor [data-live=artists] .checks{max-height:160px;overflow:auto}
+#editor .performance textarea{min-height:70px}
+@media(max-width:600px){
+ .rows .liveTag{font-size:10px;padding:3px 6px}
+ .rows .live.card{gap:7px}
+ .liveTabs{gap:5px}
+ .liveTabs button{padding:8px 9px;font-size:12px}
+ .gallery{grid-template-columns:1fr 1fr}
+ .performance{padding:10px}
+ .trackActions button{padding:10px 8px}
+ .input input[type=date]{min-width:0;appearance:none}
+}
+}
+.liveTools summary{cursor:pointer;padding:9px 12px;border-radius:8px;background:#242428}
+.liveTools details[open]{flex-basis:100%;order:5}
+.liveTools details[open] summary{background:none;color:#ff916c;padding:0}
+.liveTools details .tools{margin:10px 0}
+.liveTools>input{flex:1}
+.performance{scroll-margin-top:74px}
+@media(max-width:820px){
+ .liveTools>input{flex:1 0 100%}
+ .liveTools>button,.liveTools>details{flex:1 0 auto;padding:6px 0}
+ .liveTools summary{padding:6px;font-size:13px}
+ .liveTools>button{font-size:12px;gap:4px}
+ .liveTools .tools select{max-width:100%}

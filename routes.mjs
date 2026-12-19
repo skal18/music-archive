@@ -3,7 +3,7 @@ import {fields} from './model.mjs'
 const screens=new Set(['home',...Object.keys(fields),'analysis','profile','settings','more'])
 const filters={
  album:['year','artist','genres','rate','status'],artist:['genres'],
- song:['artist','genres'],copy:['media','status'],live:['liveYear','artists','status']
+ song:['artist','genres'],copy:['media','status'],live:['liveYear','artists','status','venue','type']
 }
 export const sortFields=k=>['name',...['year','rate','genres','artist','date','price'].filter(f=>fields[k][f])]
 

@@ -1,3 +1,4 @@
+import {liveOrder,liveEditor,liveDetail,reportLives} from './live.mjs'
 import {readRoute,routeHash,sortFields} from './routes.mjs'
 import {entity,searchPanel,bindSearch,withTracks} from './music.mjs'
 const bulkOption='<label><input type="checkbox" name="bulk"> 収録曲を楽曲に一括登録（この作品の同名曲は除く）</label>'
@@ -15,12 +16,12 @@ const btn=(a,l,c='')=>`<button type="button" data-a="${a}" class="${c}">${l}</bu
 const nav=k=>btn('go:'+k,icon(k)+pages[k],page===k?'active':'')
 const heading=(l,k)=>`<div class="line"><h2>${l}</h2>${k?btn('go:'+k,'すべて見る　→','link'):''}</div>`
 let all,d,sample,page='home',q={},order='',rows=false,pictures=[],current,mode=1
-const allow={artist:true,album:true,song:true,genre:true,trend:true,copy:false,bio:false}
+const allow={live:false,artist:true,album:true,song:true,genre:true,trend:true,copy:false,bio:false}
 const yen=v=>'¥'+Number(v).toLocaleString('ja-JP')
 const by=(k,id)=>find(d,k,id)
 const label=(k,x)=>title(d,k,x)
 const name=(k,id)=>by(k,id)?.name||''
-const art=x=>x.photo||x.photos?.[0]||by('album',x.album)?.photo||by('artist',x.artist)?.photo
+const art=x=>x.photo||x.photos?.[0]||by('album',x.album)?.photo||by('artist',x.artist||x.artists?.[0])?.photo
 function image(src){
  if(!src)return '<span class="pic missing">'+icon('album')+'</span>'
  if(src==='gig')return '<span class="pic gig"></span>'
@@ -29,8 +30,8 @@ function image(src){
 }
 function preview(src){return src?btn('zoom:'+ (pictures.push(src)-1),image(src),'preview'):image(src)}
 function card(k,x){
- const sub={album:[name('artist',x.artist),page==='home'?'':x.year,page==='home'?'':x.status].filter(Boolean).join(' · '),artist:x.genres?.map(id=>name('genre',id)).join(' · '),song:name('artist',x.artist),copy:[x.type,x.edition,x.country,x.year,x.catalog,x.status].filter(Boolean).join(' · '),live:[x.date,x.city,x.venue,x.status].filter(Boolean).join(' · '),genre:name('genre',x.parent)||'大分類'}[k]
- return btn('view:'+k+':'+x.id,`${k==='genre'?icon('genre'):image(art(x))}<span class="caption"><strong>${esc(label(k,x))}</strong><small>${esc(sub)}</small></span>${page!=='home'&&x.rate?'<span class="score">★ '+x.rate+'</span>':''}`,'card '+k)
+ const sub={album:[name('artist',x.artist),page==='home'?'':x.year,page==='home'?'':x.status].filter(Boolean).join(' · '),artist:x.genres?.map(id=>name('genre',id)).join(' · '),song:name('artist',x.artist),copy:[x.type,x.edition,x.country,x.year,x.catalog,x.status].filter(Boolean).join(' · '),live:[x.date,x.venue,x.city,x.artists?.map(id=>name('artist',id)).join(' / ')].filter(Boolean).join(' · '),genre:name('genre',x.parent)||'大分類'}[k]
+ return btn('view:'+k+':'+x.id,`${k==='genre'?icon('genre'):image(art(x))}${k==='live'?'<span class="liveTag">'+esc(x.status)+' · '+esc(x.type)+'</span>':''}<span class="caption"><strong>${esc(label(k,x))}</strong><small>${esc(sub)}</small></span>${page!=='home'&&x.rate?'<span class="score">★ '+x.rate+'</span>':''}`,'card '+k)
 }
 const cards=(k,a,compact=false)=>a.length?`<div class="cards ${compact?'rows':''} ${k}">${a.map(x=>card(k,x)).join('')}</div>`:'<p class="empty">該当する記録はありません</p>'
 const metrics=s=>`<div class="metrics"><div>レコード<b>${s.vinyl} 枚</b></div><div>CD<b>${s.cd} 枚</b></div><div>所有合計<b>${s.owned.length} 枚</b></div><div>購入累計<b>${yen(s.total)}</b></div></div>`
@@ -39,7 +40,7 @@ function home(){
  return `<section class="hero">${image(hero?.photos[0]||'gig')}<div class="story"><div class="kicker"><i></i> ${hero?'LIVE ARCHIVE':'MY MUSIC ARCHIVE'}</div><h1>${hero?esc(hero.name):'My Music Archive'}</h1><p>${hero?esc([hero.date.replaceAll('-','.'),hero.venue,hero.city].filter(Boolean).join('　 /　 ')):'好きな音楽とライブの記憶を、ひとつの場所に。'}</p>${hero?btn('view:live:'+hero.id,'ライブ記録を見る　↗','white'):btn('new:artist','最初のアーティストを登録','white')}</div></section>
  ${heading('お気に入りアルバム','album')}${cards('album',favorites(d.album).slice(0,6))}
  <div class="split"><section>${heading('お気に入りアーティスト','artist')}${cards('artist',favorites(d.artist).slice(0,4),true)}</section>
- <section>${heading('今後のライブ','live')}${next.length?next.slice(0,3).map(x=>btn('view:live:'+x.id,`<b>${x.date.slice(5).replace('-','/')}<small>${x.date.slice(0,4)}</small></b><span>${esc(x.name)}<small>${esc(x.venue)}</small></span>↗`,'event')).join(''):'<p>予定はありません</p>'}
+ <section>${heading('今後のライブ','live')}${next.length?next.slice(0,3).map(x=>btn('view:live:'+x.id,`<b>${x.date.slice(5).replace('-','/')||'未定'}<small>${x.date.slice(0,4)}</small></b><span>${esc(x.name)}<small>${esc(x.venue)}</small></span>↗`,'event')).join(''):'<p>予定はありません</p>'}
  ${heading('お気に入りジャンル','genre')}${favoriteGenres(d).slice(0,6).map(g=>btn('view:genre:'+g.id,esc(g.name),'chip')).join('')||'<p>★4 以上のジャンル・作品から表示</p>'}</section></div>
  ${heading('最近追加した作品','album')}${cards('album',d.album.slice(0,6))}
  ${heading('最近のライブ記録','live')}${cards('live',recent.slice(0,3),true)}
@@ -49,16 +50,30 @@ const opts=(a,v)=>a.map(r=>{const [id,n]=Array.isArray(r)?r:[r,r];return `<optio
 const choices=k=>d[k].map(x=>[x.id,label(k,x)+(k==='album'?' / '+name('artist',x.artist):'')])
 function library(){
  const k=page,s=stats(d)
- const filters={album:{year:[...new Set(d.album.map(x=>x.year).filter(Boolean))].sort().reverse(),artist:choices('artist'),genres:choices('genre'),rate:[5,4,3,2,1,0],status:fields.album.status[1]},live:{liveYear:[...new Set(d.live.map(x=>x.date.slice(0,4)))].sort().reverse(),artists:choices('artist'),status:fields.live.status[1]},copy:{media:['レコード','CD','その他'],status:fields.copy.status[1]},artist:{genres:choices('genre')},song:{artist:choices('artist'),genres:choices('genre')}}[k]||{}
+ const filters={album:{year:[...new Set(d.album.map(x=>x.year).filter(Boolean))].sort().reverse(),artist:choices('artist'),genres:choices('genre'),rate:[5,4,3,2,1,0],status:fields.album.status[1]},live:{type:fields.live.type[1],venue:[...new Set(d.live.map(x=>x.venue).filter(Boolean))].sort(),liveYear:[...new Set(d.live.map(x=>x.date.slice(0,4)).filter(Boolean))].sort().reverse(),artists:choices('artist'),status:fields.live.status[1]},copy:{media:['レコード','CD','その他'],status:fields.copy.status[1]},artist:{genres:choices('genre')},song:{artist:choices('artist'),genres:choices('genre')}}[k]||{}
  const sorts=sortFields(k)
- return `${k==='copy'?metrics(s)+'<p>購入累計は売却済みを含みます。購入予定は除外します。</p>'+btn('wish','欲しい作品','chip'):k==='live'?'<p>参加済み '+s.past.length+' 回　'+s.years.map(([y,n])=>y+'年 '+n+'回').join('　')+'</p>':''}
- <div class="tools"><input type="search" id="search" placeholder="${labels[k]}を検索" value="${esc(q.text)}">
+ const live=k==='live'
+ return `${k==='copy'?metrics(s)+'<p>購入累計は売却済みを含みます。購入予定は除外します。</p>'+btn('wish','欲しい作品','chip'):k==='live'?'<div class="liveTabs">'+[['all','すべて'],['参加予定','参加予定'],['参加済み','参加済み'],['フェス','フェス'],['参加中止','参加中止']].map(([id,n])=>btn('liveFilter:'+id,n,(q.status||q.type||'all')===id?'active':'')).join('')+'</div>':''}
+ <div class="tools ${live?'liveTools':''}"><input type="search" id="search" placeholder="${labels[k]}を検索" value="${esc(q.text)}">
+ ${live?'<details '+(q.liveYear||q.venue||q.artists||order?'open':'')+'><summary>絞り込み・並べ替え</summary><div class="tools">':''}
  ${Object.entries(filters).map(([f,a])=>`<select data-filter="${f}" aria-label="${fields[k][f]?.[0]||f}"><option value="">${fields[k][f]?.[0]||(f==='media'?'媒体':'開催年')}</option>${opts(a,q[f])}</select>`).join('')}
- <select id="order" aria-label="並べ替え"><option value="">追加順</option>${opts(sorts.flatMap(f=>['','-'].map(p=>[p+f,(f==='name'?'名前':fields[k][f][0])+(p?' ↓':' ↑')])),order)}</select>
- ${btn('reset','リセット')}${btn('grid',icon('grid')+' グリッド',rows?'':'active')}${btn('rows',icon('rows')+' リスト',rows?'active':'')}</div><section id="results"></section>`
+ <select id="order" aria-label="並べ替え"><option value="">${live?'タイムライン':'追加順'}</option>${opts(sorts.flatMap(f=>['','-'].map(p=>[p+f,(f==='name'?'名前':fields[k][f][0])+(p?' ↓':' ↑')])),order)}</select>
+ ${btn('reset','リセット')}${live?'</div></details>':''}${btn('grid',icon('grid')+' グリッド',rows?'':'active')}${btn('rows',icon('rows')+' リスト',rows?'active':'')}</div><section id="results"></section>`
 }
 function results(){
  const a=list(d,page,q,order)
+ if(page==='live'&&a.length&&['','date','-date'].includes(order)){
+  const dir=order==='date'||!order&&q.status==='参加予定'?1:-1
+  a.sort((x,y)=>x.date&&y.date?dir*x.date.localeCompare(y.date):Number(!x.date)-Number(!y.date))
+  const groups=new Map()
+  for(const row of a){
+   const year=row.date.slice(0,4)||'日程未定'
+   if(!groups.has(year))groups.set(year,[])
+   groups.get(year).push(row)
+  }
+  $('#results').innerHTML=[...groups].map(([year,events])=>`<section class="timeline"><h2>${year} <small>${events.length} 公演</small></h2>${cards('live',events,rows)}</section>`).join('')
+  return
+ }
  $('#results').innerHTML='<p>'+a.length+' 件</p>'+cards(page,a,rows)
 }
 
@@ -70,13 +85,13 @@ function analysis(){
  const s=stats(d),n=s.vinyl+s.cd
  return metrics(s)+`<p>登録作品からの集計です。再生履歴や再生頻度は含みません。ジャンルは複数計上します。</p>
  <h2>${esc([s.genres[0]?.[0],s.decades[0]?.[0]].filter(Boolean).join(' ・ '))||'記録を追加してください'}</h2><p>作品数が最も多いジャンルと年代</p>
- <div class="split">${chart('ジャンル別作品数',s.genres)}${chart('発売年代',s.decades)}${chart('アルバム評価',s.ratings)}${chart('所有比率（%）',n?[['レコード',Math.round(s.vinyl/n*100)],['CD',100-Math.round(s.vinyl/n*100)]]:[])}${chart('年別ライブ参加回数',s.years)}${chart('出演者別の参加回数',d.artist.map(x=>[x.name,s.past.filter(y=>y.artists.includes(x.id)).length]).filter(x=>x[1]))}</div>`+heading('お気に入りアーティスト')+cards('artist',favorites(d.artist),true)
+ <div class="split">${chart('ジャンル別作品数',s.genres)}${chart('発売年代',s.decades)}${chart('アルバム評価',s.ratings)}${chart('所有比率（%）',n?[['レコード',Math.round(s.vinyl/n*100)],['CD',100-Math.round(s.vinyl/n*100)]]:[])}${chart('年別ライブ参加回数',s.years)}${chart('出演者別の参加回数',d.artist.map(x=>[x.name,s.past.filter(y=>y.artists.includes(x.id)).length]).filter(x=>x[1]))}</div>`+reportLives(d,{esc,chart,btn,yen,cards})+heading('お気に入りアーティスト')+cards('artist',favorites(d.artist),true)
 }
 function intro(){
  return `<p>★4 以上をおすすめに使用します。共有する項目を選び、文章を確認してください。</p>
  ${sample?'':`<label>自己紹介<textarea id="bio">${esc(d.bio)}</textarea></label>${btn('bio','自己紹介を保存')}`}
  <div class="panel"><select id="mode">${opts([[0,'日常会話向け'],[1,'音楽好き向け'],[2,'詳しい紹介']],mode)}</select>
- <div class="checks">${Object.entries({artist:'アーティスト',genre:'ジャンル',song:'おすすめ曲',...(mode>0?{album:'作品'}:{}),...(mode===2?{trend:'年代',copy:'所有盤'}:{}),...(!sample?{bio:'自己紹介'}:{})}).map(([k,n])=>`<label><input type="checkbox" data-allow="${k}" ${allow[k]?'checked':''}> ${n}</label>`).join('')}</div>
+ <div class="checks">${Object.entries({artist:'アーティスト',genre:'ジャンル',song:'おすすめ曲',live:'参加回数と直近の公演名',...(mode>0?{album:'作品'}:{}),...(mode===2?{trend:'年代',copy:'所有盤'}:{}),...(!sample?{bio:'自己紹介'}:{})}).map(([k,n])=>`<label><input type="checkbox" data-allow="${k}" ${allow[k]?'checked':''}> ${n}</label>`).join('')}</div>
  <p id="output"></p>${btn('copyText','文章をコピー','primary')}</div><p>価格・感想・画像は含みません。自動公開されません。</p>`
 }
 function updateText(){
@@ -226,9 +241,11 @@ function showDetail(k,id){
  pictures=[]
  let html=`<div class="actions">${btn('new:'+k+':'+id,'編集','primary')}${btn('delete:'+k+':'+id,'削除','danger')}${k==='copy'&&x.status==='購入予定'?btn('buy:'+id,'購入済みにする'):''}</div>`
  const related=(l,j,a)=>a.length?heading(l+'（'+a.length+'）')+cards(j,a,true):''
- if(k==='artist')html+=btn('works:'+id,'作品をまとめて確認')
+ if(k==='live')html+=liveDetail(x,d,{esc,btn,preview,cards,yen})
+ if(k==='artist')html+=btn('works:'+id,'作品をまとめて確認')+'<p>ライブ参加 '+list(d,'live',{artists:id,status:'参加済み'}).length+' 回</p>'
  if(k==='song'||k==='copy'&&!x.photo)html+=preview(art(x))
  for(const [f,[l,t='text']] of Object.entries(fields[k])){
+ if(k==='live'&&!['links','set','sets','best'].includes(f))continue
  const v=x[f]
  if(f==='mbid'||f==='name'||!v||!String(v).length)continue
  if(t==='image'||t==='images'){html+=(t==='images'?v:[v]).map(preview).join('');continue}
@@ -242,7 +259,7 @@ function showDetail(k,id){
  if(k==='genre')html+=related('サブジャンル','genre',d.genre.filter(g=>g.parent===id))+related('アーティスト','artist',d.artist.filter(match))
  const songs=d.song.filter(match)
  html+=related('アルバム','album',d.album.filter(match))+related('おすすめ曲','song',favorites(songs))+related('その他の楽曲','song',songs.filter(r=>r.rate<4))
- if(k==='artist')html+=related('所有作品','copy',d.copy.filter(r=>r.status==='所有中'&&match(by('album',r.album))))+related('参加履歴','live',list(d,'live',{artists:id,status:'参加済み'},'-date'))+related('参加予定','live',list(d,'live',{artists:id,status:'参加予定'},'date'))
+ if(k==='artist')html+=related('所有作品','copy',d.copy.filter(r=>r.status==='所有中'&&match(by('album',r.album))))+related('参加履歴 · '+list(d,'live',{artists:id,status:'参加済み'}).length+' 回','live',list(d,'live',{artists:id,status:'参加済み'},'-date'))+related('参加予定','live',list(d,'live',{artists:id,status:'参加予定'},'date'))
  }
  if(k==='album')html+=related('収録曲','song',d.song.filter(r=>r.album===id))+related('コレクション','copy',d.copy.filter(r=>r.album===id))
  if(x.coverSource||k==='copy'&&!x.photo&&by('album',x.album)?.coverSource)html+='<small>画像提供 Cover Art Archive · 著作権は各権利者に帰属します。</small>'
@@ -250,7 +267,7 @@ function showDetail(k,id){
 }
 function edit(k,id,confirmed=false){
  if(sample&&!id&&!confirmed)return dialog('追加先を選択','<p>サンプルは一括削除の対象です。自分の記録は別のライブラリに保存されます。</p>'+btn('personal:'+(k||''),'自分の記録に追加','primary')+btn('practice:'+(k||''),'サンプルで試す'))
- const dep=k==='copy'?'album':['song','album','live'].includes(k)?'artist':null
+ const dep=k==='copy'?'album':['song','album'].includes(k)?'artist':null
  const searchable=!id&&entity[k]
  function connect(){
   if(!searchable)return
@@ -264,23 +281,34 @@ function edit(k,id,confirmed=false){
  current=id?by(k,id):record(k,{sample})
  const x=current
  let h=''
- for(const [f,[l,t='text',req]] of Object.entries(fields[k])){
+ for(const [f,[l,t='text',req]] of k==='live'?liveOrder.map(f=>[f,fields.live[f]]):Object.entries(fields[k])){
  if(f==='mbid')continue
  const v=x[f],attr='name="'+f+'" '+(req?'required':'')
  let control
- if(Array.isArray(t))control=`<select ${attr}>${opts(t,v)}</select>`
+ if(t==='days')control='<div id="days"></div><button type="button" class="newDay">＋ 参加日を追加</button>'
+ else if(t==='shows')control='<div id="stages"></div><button type="button" class="newShow">＋ ステージ・曲を追加</button>'
+ else if(Array.isArray(t))control=`<select ${attr}>${opts(t,v)}</select>`
  else if(t.startsWith('@'))control=`<select ${attr}><option value="">選択してください</option>${opts(choices(t.slice(1)).filter(([a])=>a!==id),v)}</select>`
- else if(t.startsWith('*'))control=`<div class="checks">${choices(t.slice(1)).map(([a,n])=>`<label><input type="checkbox" name="${f}" value="${a}" ${v.includes(a)?'checked':''}> ${esc(n)}</label>`).join('')||'先に'+labels[t.slice(1)]+'を登録してください'}</div>`
+ else if(t.startsWith('*'))control=`<div class="checks">${choices(t.slice(1)).map(([a,n])=>`<label><input type="checkbox" name="${f}" value="${a}" ${v.includes(a)?'checked':''}> ${esc(n)}</label>`).join('')||(k==='live'?'':'先に'+labels[t.slice(1)]+'を登録してください')}</div>`
  else if(t==='memo')control=`<textarea ${attr}>${esc(v)}</textarea>`
  else if(t==='rate')control=`<select ${attr}>${opts([0,1,2,3,4,5].map(n=>[n,'★'.repeat(n)||'未評価']),v)}</select>`
  else if(t.startsWith('image'))control=`<input ${attr} type="file" accept="image/jpeg,image/png,image/webp" ${t==='images'?'multiple':''}>${[v].flat().filter(Boolean).map((p,i)=>`<label>${image(p)}<input type="checkbox" name="drop${f}" value="${i}"> この画像を削除</label>`).join('')}`
  else if(t==='sets')control=d.artist.map(a=>`<label data-set="${a.id}" ${x.artists.includes(a.id)?'':'hidden'}>${esc(a.name)}<textarea name="set-${a.id}" placeholder="セットリスト・感想・印象に残った曲">${esc(v[a.id])}</textarea></label>`).join('')
  else control=`<input ${attr} type="${t==='year'?'number':t}" value="${esc(v)}">`
+ if(f==='artists')control+='<div class="dateRow"><input id="performer" placeholder="未登録のアーティスト名"><button type="button" class="newArtist">追加</button></div>'
  if(f==='tracklist')control+=bulkOption
- h+=`<div class="input"><b>${l}${req?' *':''}</b>${control}</div>`
+ h+=`<div class="input" data-live="${f}"><b>${l}${req?' *':''}</b>${control}</div>`
+ }
+ if(k==='live'){
+  const sections=[['公演情報','name'],['参加日・会場','date'],['出演者と演奏曲','artists'],['思い出','rate'],['費用・非公開メモ','price'],['自由記入・以前のメモ','sets']]
+  for(const [label,start] of sections){
+   const tag=`<div class="input" data-live="${start}">`
+   h=h.replace(tag,`<h3>${label}</h3>`+tag)
+  }
  }
  dialog(labels[k]+(id?'を編集':'を追加')+(sample?' ・ サンプル':''),(searchable?searchPanel(k):'')+`<form id="editor">${h}<div class="save"><button class="primary">保存する</button></div></form>`)
  connect()
+ const collect=k==='live'?liveEditor($('#editor'),x,d,{esc,opts}):null
  for(const block of modal.querySelectorAll('.input')){
  const input=block.querySelector('input:not([type=checkbox]),textarea,select')
  if(input)input.setAttribute('aria-label',block.querySelector('b').textContent)
@@ -288,26 +316,29 @@ function edit(k,id,confirmed=false){
  $('#editor').onsubmit=async e=>{
  e.preventDefault()
  const form=e.currentTarget,fd=new FormData(form),r={...x},base=all
- form.querySelector('button').disabled=true
+ form.querySelector('.save button').disabled=true
  try{
  for(const [f,[,t='text']] of Object.entries(fields[k])){
  if(f==='mbid')continue
+ if(t==='days'||t==='shows')continue
  if(t==='images'||t==='image'){
  const old=[x[f]].flat().filter((p,i)=>p&&!fd.getAll('drop'+f).includes(String(i)))
  const added=[]
  for(const file of fd.getAll(f))if(file.size)added.push(await photo(file))
  r[f]=t==='images'?old.concat(added):added[0]||old[0]||''
- }else if(t==='sets')r.sets=Object.fromEntries(r.artists.map(a=>[a,fd.get('set-'+a)]))
+ }else if(t==='sets')r.sets=Object.fromEntries(r.artists.map(a=>[a,fd.get('set-'+a)??'']))
  else r[f]=String(t).startsWith('*')?fd.getAll(f):t==='rate'?Number(fd.get(f)):fd.get(f).trim()
  }
+ if(k==='live'&&Object.entries(x.sets).some(([a,n])=>n&&!r.artists.includes(a))&&!confirm('外した出演者の個別メモも削除しますか？'))return
  if(k==='copy'&&duplicate(d,r)&&!confirm('同じ作品・形態・版が登録済みです。別の1枚として保存しますか？'))return
  if(all!==base||!form.isConnected||!modal.open)return
  if(r.coverSource&&x.photo!==r.photo)r.coverSource=''
- const next=change(all,k,r)
+ const additions=collect?.(r,fd)||[]
+ const next=change(additions.length?{...all,artist:[...all.artist,...additions]}:all,k,r)
  if(k==='album'&&fd.has('bulk'))next.song=withTracks(next,r)
  await commit(next)
  detail(k,r.id)
- }catch(err){alert(err.message)}finally{form.querySelector('button').disabled=false}
+ }catch(err){alert(err.message)}finally{form.querySelector('.save button').disabled=false}
  }
 }
 
@@ -368,6 +399,7 @@ document.addEventListener('click',async e=>{
    edit('copy',k);break
   }
   if(!confirm('所有中に変更しますか？ 購入日や価格は編集画面から記録できます。'))return;await commit(change(all,'copy',{...by('copy',k),status:'所有中'}));detail('copy',k);break
+ case 'liveFilter':q=k==='all'?{}:k==='フェス'?{type:k}:{status:k};order='';render();storeView();break
  case 'reset':q={};order='';render();storeView();break
  case 'grid':case 'rows':rows=a==='rows';render();storeView();break
  case 'wish':q={status:'購入予定'};render();storeView();break
@@ -417,8 +449,8 @@ document.addEventListener('input',({target:t})=>{
  if(t.id==='global'){search=t.value;showHits();storeView()}
 })
 document.addEventListener('change',({target:t})=>{
- if(t.name==='artists')document.querySelector('[data-set="'+t.value+'"]').hidden=!t.checked
- if(t.dataset.filter){q[t.dataset.filter]=t.value;results();storeView()}
+ if(t.name==='artists'&&document.querySelector('[data-set="'+t.value+'"]'))document.querySelector('[data-set="'+t.value+'"]').hidden=!t.checked
+ if(t.dataset.filter){q[t.dataset.filter]=t.value;results();storeView();if(page==='live')for(const b of document.querySelectorAll('.liveTabs button'))b.classList.toggle('active',b.dataset.a==='liveFilter:'+(q.status||q.type||'all'))}
  if(t.id==='order'){order=t.value;results();storeView()}
  if(t.dataset.allow){allow[t.dataset.allow]=t.checked;updateText()}
  if(t.id==='mode'){mode=+t.value;const bio=$('#bio')?.value;render();if($('#bio'))$('#bio').value=bio}
@@ -443,7 +475,7 @@ try{
 }catch(err){main.textContent='起動できません。ブラウザの保存設定を確認してください。 '+err.message}
 function cloudPanel(){
  const signed=!!session()
- return `<section class="panel cloud"><h2>クラウド同期</h2>
+ return `<section class="panel cloud"><h2>クラウド同期</h2><small>v15 ・ 他の端末でもオンラインで再読み込みしてください。旧版からの書き込みは停止しています。</small>
  <p class="syncText"></p>
  ${signed?btn('sync','今すぐ同期','primary')+' '+btn('logout','ログアウト'):`
  <p>My Dashboard と共通の本人アカウントでログインします。初回同期前にこの端末へバックアップを作成します。サンプルは同期しません。</p>

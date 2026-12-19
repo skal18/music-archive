@@ -6,10 +6,11 @@ export const fields={
  song:{name:['曲名','text',true],artist,album:['収録アルバム','@album'],rate:['お気に入り度','rate'],genres,mood:['場面・気分'],note,url},
  genre:{name,parent:['大分類','@genre'],rate:['お気に入り度','rate']},
  copy:{album,type:['所有形態',['LP','EP','7インチ','12インチ','CD','その他']],edition:['版・プレス'],status:['所有状況',['所有中','購入予定','売却済み']],quality:['購入時',['未設定','新品','中古']],disc:['盤面の状態'],sleeve:['ジャケットの状態'],price,date:['購入日','date'],shop:['購入店舗'],photo,sale:['売却価格（円）','number'],note:['備考','memo']},
- live:{name:['公演名・ツアー名','text',true],date:['開催日','date',true],artists:['出演者','*artist',true],venue:['会場'],city:['都市'],type:['公演種別',['単独公演','フェス','対バン','その他']],status:['参加状況',['参加済み','参加予定']],price:['チケット代（円）','number'],rate,note,set:['セットリスト','memo'],best:['印象に残った曲'],photos:['ライブ写真','images'],ticket:['チケット画像','image'],sets:['出演者別の記録','sets']}
+ live:{name:['公演名・ツアー名','text',true],date:['開催日・初日','date'],artists:['観たアーティスト・出演者','*artist'],venue:['会場'],city:['都市'],type:['公演種別',['単独公演','フェス','対バン','その他']],status:['参加状況',['参加済み','参加予定','参加中止']],price:['チケット代（円）','number'],rate,note,set:['セットリスト（自由記入）','memo'],best:['印象に残った曲'],photos:['ライブ写真','images'],ticket:['チケット画像','image'],sets:['出演者別の記録','sets']}
 }
 const mbid=['MusicBrainz ID'],links=['追加の外部リンク（1行に1件）','memo']
 const extra={
+ live:{end:['最終日','date'],days:['参加日','days'],country:['国'],goods:['グッズ代（円）','number'],seat:['座席・整理番号'],companions:['一緒に参加した人'],links:['関連リンク（1行に1件）','memo'],shows:['ステージ・セットリスト','shows']},
  artist:{begin:['活動開始年','year'],kind:['アーティスト種別'],subgenres:['サブジャンル'],links,mbid},
  album:{tracklist:['収録曲（1行に1曲）','memo'],credit:['アーティスト表記'],links,mbid,coverSource:['画像出典','url'],trackSource:['収録曲の版','url']},
  copy:{pressTitle:['盤のタイトル'],country:['発売国'],year:['発売年','year'],publisher:['レーベル'],catalog:['規格品番'],barcode:['バーコード'],format:['媒体の詳細'],mbid,coverSource:['画像出典','url']}
@@ -21,7 +22,7 @@ fields.copy.type[1].push('レコード','')
 export const empty=()=>({version:1,bio:'',...Object.fromEntries(Object.keys(fields).map(k=>[k,[]]))})
 export function record(k,values={}){
  const x={id:crypto.randomUUID(),sample:false}
- for(const [f,[,t='text']] of Object.entries(fields[k]))x[f]=Array.isArray(t)?t[0]:t.startsWith('*')||t==='images'?[]:t==='sets'?{}:t==='rate'?0:''
+ for(const [f,[,t='text']] of Object.entries(fields[k]))x[f]=Array.isArray(t)?t[0]:t.startsWith('*')||t==='images'?[]:t==='sets'||t==='shows'?{}:t==='days'?[]:t==='rate'?0:''
  return Object.assign(x,values)
 }
 export function validate(d){
@@ -35,7 +36,7 @@ export function validate(d){
   for(const x of d[k]){
    check(typeof x.id==='string'&&/^[a-z0-9-]{1,60}$/i.test(x.id)&&!ids.has(x.id)&&typeof x.sample==='boolean')
    ids.add(x.id)
-   for(const f of Object.keys(extra[k]||{}))if(!Object.hasOwn(x,f))x[f]=''
+   for(const f of Object.keys(extra[k]||{}))if(!Object.hasOwn(x,f))x[f]=f==='shows'?{}:f==='days'?[]:''
    check(Object.keys(x).length===Object.keys(s).length+2)
    if(x.mbid){
     check(typeof x.mbid==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(x.mbid),'MusicBrainz ID を確認してください')
@@ -52,6 +53,16 @@ export function validate(d){
      const a=t.startsWith('*')?v:v===''?[]:[v]
      check(Array.isArray(a)&&new Set(a).size===a.length&&a.every(id=>d[t.slice(1)].some(r=>r.id===id&&r.sample===x.sample)),err)
     }else if(t==='sets')check(v&&typeof v==='object'&&!Array.isArray(v)&&Object.entries(v).every(([id,n])=>x.artists.includes(id)&&str(n)),err)
+    else if(t==='days')check(Array.isArray(v)&&new Set(v).size===v.length&&v.every(day=>inRange(x,day)),err)
+    else if(t==='shows'){
+     check(v&&typeof v==='object'&&!Array.isArray(v),err)
+     for(const [id,p] of Object.entries(v)){
+      check(/^[a-z0-9-]{1,60}$/i.test(id)&&p&&Object.keys(p).length===7&&Number.isSafeInteger(p.position),err)
+      check((p.artist===''||x.artists.includes(p.artist))&&str(p.stage)&&str(p.note)&&Number.isInteger(p.rate)&&p.rate>=0&&p.rate<=5,err)
+      check(p.day===''||inRange(x,p.day)&&(!x.days.length||x.days.includes(p.day)),'ステージの日付を開催期間と参加日に合わせてください。')
+      check(Array.isArray(p.tracks)&&p.tracks.every(r=>r&&Object.keys(r).length===4&&str(r.title)&&r.title.trim()&&typeof r.favorite==='boolean'&&typeof r.encore==='boolean'&&(r.song===''||d.song.some(y=>y.sample===x.sample&&y.id===r.song))),err)
+     }
+    }
     else if(t==='rate')check(Number.isInteger(v)&&v>=0&&v<=5,err)
     else if(t==='images')check(Array.isArray(v)&&v.every(pic),err)
     else if(t==='image')check(v===''||pic(v),err)
@@ -64,6 +75,7 @@ export function validate(d){
      if(v&&t==='date')check(/^\d{4}-\d\d-\d\d$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().startsWith(v),err)
     }
    }
+   if(k==='live')check(!x.end||x.date&&x.date<=x.end,'最終日は初日以降の日付を指定してください。')
    if(k==='song'&&x.album)check(d.album.find(a=>a.id===x.album).artist===x.artist,'楽曲とアルバムのアーティストが異なります')
    if(k==='genre'&&x.parent)check(!d.genre.find(g=>g.id===x.parent).parent,'ジャンルは大分類とサブジャンルの2階層です')
   }
@@ -88,7 +100,7 @@ export function list(d,k,q={},order=''){
  const value=(x,f)=>f==='name'?title(d,k,x):f==='artist'?find(d,'artist',x.artist)?.name||'':f==='genres'?x.genres.map(g=>find(d,'genre',g).name).sort().join():x[f]
  let a=d[k].filter(x=>Object.entries(q).every(([f,v])=>{
   if(!v)return true
-  if(f==='text')return [title(d,k,x),value(x,'artist'),...(x.artists||[]).map(id=>find(d,'artist',id).name),...Object.keys(fields[k]).filter(key=>!['image','images','sets'].includes(fields[k][key][1])).map(key=>value(x,key))].join(' ').normalize('NFKC').toLowerCase().includes(v.normalize('NFKC').toLowerCase())
+  if(f==='text')return [k==='live'?Object.values(x.shows).flatMap(p=>[p.stage,p.note,...p.tracks.map(t=>t.title)]).join(' '):'',title(d,k,x),value(x,'artist'),...(x.artists||[]).map(id=>find(d,'artist',id).name),...Object.keys(fields[k]).filter(key=>!['image','images','sets','shows'].includes(fields[k][key][1])).map(key=>value(x,key))].join(' ').normalize('NFKC').toLowerCase().includes(v.normalize('NFKC').toLowerCase())
   if(f==='media')return media(x)===v
   if(f==='liveYear')return x.date.startsWith(v)
   return Array.isArray(x[f])?x[f].includes(v):String(x[f])===v
@@ -105,7 +117,7 @@ export function stats(d){
  total:d.copy.filter(x=>x.status!=='購入予定').reduce((s,x)=>s+Number(x.price),0),
  genres:counts(d.album.flatMap(x=>x.genres.map(id=>find(d,'genre',id).name))),
  decades:counts(d.album.filter(x=>x.year).map(x=>x.year.slice(0,3)+'0年代')),
- ratings:counts(d.album.map(x=>x.rate?'★ '+x.rate:'未評価')),years:counts(past.map(x=>x.date.slice(0,4))).sort().reverse()}
+ ratings:counts(d.album.map(x=>x.rate?'★ '+x.rate:'未評価')),years:counts(past.filter(x=>x.date).map(x=>x.date.slice(0,4))).sort().reverse()}
 }
 export function favoriteGenres(d){
  const chosen=favorites(d.genre)
@@ -123,6 +135,28 @@ export function profile(d,mode,allowed){
  if(mode>0&&allowed.album&&names('album'))lines.push('好きな作品は『'+names('album')+'』です。')
  if(mode===2&&allowed.trend&&s.decades.length)lines.push('登録作品は'+s.decades[0][0]+'が最多です。')
  if(mode===2&&allowed.copy&&s.owned.length)lines.push('手元には'+s.owned.slice(0,3).map(x=>'『'+title(d,'copy',x)+'』の'+x.type+'盤').join('、')+'があります。')
+ if(allowed.live&&s.past.length)lines.push('これまでにライブ・フェスに'+s.past.length+'回参加しました。最近の参加公演は「'+list(d,'live',{status:'参加済み'},'-date')[0].name+'」です。')
  return lines.join(mode?'\n':'')
 }
 
+
+function inRange(x,day){
+ return typeof day==='string'&&/^\d{4}-\d\d-\d\d$/.test(day)&&!isNaN(Date.parse(day))&&new Date(day).toISOString().startsWith(day)&&
+  (!x.date||day>=x.date&&day<=(x.end||x.date))
+}
+export function liveStats(d){
+ const past=stats(d).past,years=new Map(),songs=new Map()
+ for(const x of past){
+  const year=x.date.slice(0,4)||'未定'
+  if(!years.has(year))years.set(year,{year,events:0,fests:0,tickets:0,goods:0})
+  const a=years.get(year)
+  a.events++;a.fests+=Number(x.type==='フェス');a.tickets+=Number(x.price);a.goods+=Number(x.goods)
+  for(const p of Object.values(x.shows))for(const t of p.tracks){
+   const artist=find(d,'artist',p.artist)?.name||''
+   const key=t.song||JSON.stringify([artist,t.title])
+   const song=songs.get(key)||{...t,artist,count:0}
+   song.count++;song.favorite||=t.favorite;songs.set(key,song)
+  }
+ }
+ return {years:[...years.values()].sort((a,b)=>b.year.localeCompare(a.year)),songs:[...songs.values()],venues:counts(past.map(x=>x.venue).filter(Boolean)),top:favorites(past)}
+}

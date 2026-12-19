@@ -19,15 +19,19 @@ export function merge(base,local,remote,choose){
     const l=b[f],r=c[f],prev=a?.[f]
     if(same(l,r)||same(prev,r))value[f]=l
     else if(same(prev,l))value[f]=r
-    else if(f==='sets'){
+    else if(f==='sets'||f==='shows'&&l&&r){
      const entries={}
      for(const id of keys(l,r)){
+      if(f==='shows'&&l?.[id]&&r?.[id]&&prev?.[id]){
+       entries[id]=merge({[k]:prev[id]},{[k]:l[id]},{[k]:r[id]},(key,field,left,right)=>choose(key,f,left,right,b.name))[k];continue
+      }
       const selected=same(l[id],r[id])||same(prev?.[id],r[id])?l[id]:same(prev?.[id],l[id])?r[id]:
        choose(k,f,l[id],r[id],b.name)?l[id]:r[id]
       if(selected!==undefined)entries[id]=selected
      }
      value[f]=entries
     }else value[f]=choose(k,f,l,r,b.name)?l:r
+    if(value[f]===undefined)delete value[f]
    }
   }else value=choose(k,'',b,c,b?.name||c?.name)?b:c
   if(value!==undefined)result[k]=value
@@ -69,7 +73,14 @@ export async function pack(d){
   return known.get(url)
  }
  if(d.bio)rows.profile={bio:d.bio}
- for(const kind in fields)for(const x of d[kind])if(!x.sample)rows[kind+':'+x.id]=await mapImages(x,encode)
+ for(const kind in fields)for(const x of d[kind])if(!x.sample){
+  const row=await mapImages(x,encode)
+  // Keep old cloud rows byte-for-field compatible until new fields are used.
+  if(kind==='live')for(const f of ['end','days','country','goods','seat','companions','links','shows']){
+   if(row[f]===''||row[f]&&typeof row[f]==='object'&&!Object.keys(row[f]).length)delete row[f]
+  }
+  rows[kind+':'+x.id]=row
+ }
  return {rows,files}
 }
 function refs(rows){
