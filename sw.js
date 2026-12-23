@@ -1,4 +1,4 @@
-const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'d9cb66b9234ff8e9'
+const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'e8cca5c4233b3d20'
 const assets=['./','index.html','app.mjs','live.mjs','routes.mjs','cloud.mjs','sync.mjs','music.mjs','providers.mjs','provenance.mjs','batch.mjs','barcode.mjs','store.mjs','model.mjs','style.css','art.png','live.png','manifest.webmanifest','icon192.png','icon512.png','brand.png','maskable192.png','maskable512.png','apple-touch-icon.png','favicon.png','favicon.ico']
 const urls=new Set(assets.map(a=>new URL(a,self.registration.scope).href))
 self.addEventListener('install',e=>e.waitUntil((async()=>{

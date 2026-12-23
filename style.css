@@ -256,3 +256,35 @@ dialog summary{cursor:pointer}
  .liveTools summary{padding:6px;font-size:13px}
  .liveTools>button{font-size:12px;gap:4px}
  .liveTools .tools select{max-width:100%}
+}
+/* Live forms only */
+#editor.liveEditor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;padding-top:14px}
+.liveEditor>.input,.liveEditor>.save{grid-column:1/-1;min-width:0;margin:0}
+.liveEditor>.input:is([data-live=type],[data-live=status],[data-live=price],[data-live=rate],[data-live=venue],[data-live=days]){grid-column:auto}
+.liveEditor .input>b{font-size:13px;color:#cccbd0;margin-bottom:4px}
+.liveEditor .dateRow,.liveEditor .checks{margin:0;gap:6px}
+.liveEditor .dateRow+.dateRow,.liveEditor .checks:not(:empty)+.dateRow{margin-top:6px}
+.liveEditor .input :is(input:not([type=checkbox]),select,.dateRow button),.legacyStatus{height:42px;padding:6px 10px}
+.legacyStatus{display:flex;justify-content:space-between;align-items:center;background:#242428;border-radius:8px}
+.legacyStatus button{color:var(--accent);padding:2px}
+.liveEditor .checks label{margin:0 8px 0 0;font-size:14px}
+.liveEditor textarea{min-height:60px}
+.liveEditor .input input[type=file]{padding:5px;font-size:13px}
+.liveEditor [data-live=photos] label{display:inline-block;width:105px;margin:6px 8px 0 0;font-size:12px}
+.liveEditor [data-live=photos] .pic{height:66px;object-fit:cover}
+.liveEditor .performance{margin:0 0 8px;padding:10px}
+.liveEditor .performance label{margin:8px 0}
+.liveEditor .performance summary{font-weight:600}
+.liveEditor .newShow{color:#ff916c;width:100%}
+.liveEditor .save{top:auto;padding:8px 0 14px}
+#modal:has(.concert)>.actions{margin:10px 0}
+.concertInfo h2{font-size:18px}
+.concertInfo{margin:8px 0}
+.concert{margin:8px 0}
+.annual b{display:block;margin-top:8px}
+@media(max-width:600px){
+ #editor.liveEditor{gap:10px}
+ .liveEditor>.input:is([data-live=days],[data-live=venue]){grid-column:1/-1}
+ .liveEditor .input :is(input:not([type=checkbox]),select){padding-inline:7px}
+ .liveEditor .dateRow input[type=date]{flex:1}
+}
