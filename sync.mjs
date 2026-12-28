@@ -19,6 +19,14 @@ export function merge(base,local,remote,choose){
     const l=b[f],r=c[f],prev=a?.[f]
     if(same(l,r)||same(prev,r))value[f]=l
     else if(same(prev,l))value[f]=r
+    else if(f==='discogs'&&l&&r&&l.entity===r.entity&&l.id===r.id){
+     // Both devices may recheck the same source. A removed binding is a personal override.
+     const changed=ref=>Object.entries(ref.values).some(([key,v])=>v!==prev?.values?.[key])
+     const latest=l.checked===r.checked?(changed(r)?r:l):l.checked>r.checked?l:r
+     const values={...latest.values}
+     for(const key of Object.keys(prev?.values||{}))if(!Object.hasOwn(l.values,key)||!Object.hasOwn(r.values,key))delete values[key]
+     value[f]={...latest,values}
+    }
     else if(f==='sets'||f==='shows'&&l&&r){
      const entries={}
      for(const id of keys(l,r)){

@@ -47,7 +47,7 @@ export function identifierNote(inputs,catalogs=[],codes=[]){
  return ''
 }
 
-export const NOTICE='検索条件をDiscogsに送信します。画像・候補は保存しません。This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.'
+export const NOTICE='検索条件をDiscogsに送信し、ジャケットはオンラインで一時表示します。画像・候補は保存しません。This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.'
 export function providerGate(now=Date.now){
  const blocked=new Map()
  return async function read(name,request,signal,notify,pause){

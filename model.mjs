@@ -1,3 +1,4 @@
+import {validSource} from './catalogue.mjs'
 export const labels={artist:'アーティスト',album:'アルバム',song:'楽曲',genre:'ジャンル',copy:'コレクション',live:'ライブ'}
 const rate=['評価','rate'],genres=['ジャンル','*genre'],note=['感想','memo'],url=['外部リンク','url'],artist=['アーティスト','@artist',true],album=['収録作品','@album',true],price=['購入価格（円）','number'],photo=['写真','image'],name=['名前','text',true]
 export const fields={
@@ -37,7 +38,9 @@ export function validate(d){
    check(typeof x.id==='string'&&/^[a-z0-9-]{1,60}$/i.test(x.id)&&!ids.has(x.id)&&typeof x.sample==='boolean')
    ids.add(x.id)
    for(const f of Object.keys(extra[k]||{}))if(!Object.hasOwn(x,f))x[f]=f==='shows'?{}:f==='days'?[]:''
-   check(Object.keys(x).length===Object.keys(s).length+2)
+   const linked=Object.hasOwn(x,'discogs')
+   if(linked)check(validSource(k,x.discogs),'Discogs の登録情報を確認してください。')
+   check(Object.keys(x).length===Object.keys(s).length+2+Number(linked))
    if(x.mbid){
     check(typeof x.mbid==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(x.mbid),'MusicBrainz ID を確認してください')
     const key=x.sample+x.mbid.toLowerCase()

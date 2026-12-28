@@ -1,5 +1,5 @@
-const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'e8cca5c4233b3d20'
-const assets=['./','index.html','app.mjs','live.mjs','routes.mjs','cloud.mjs','sync.mjs','music.mjs','providers.mjs','provenance.mjs','batch.mjs','barcode.mjs','store.mjs','model.mjs','style.css','art.png','live.png','manifest.webmanifest','icon192.png','icon512.png','brand.png','maskable192.png','maskable512.png','apple-touch-icon.png','favicon.png','favicon.ico']
+const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'17934846b7fabd72'
+const assets=['./','index.html','app.mjs','live.mjs','routes.mjs','cloud.mjs','sync.mjs','music.mjs','catalogue.mjs','registration.mjs','covers.mjs','providers.mjs','provenance.mjs','batch.mjs','barcode.mjs','store.mjs','model.mjs','style.css','art.png','live.png','manifest.webmanifest','icon192.png','icon512.png','brand.png','maskable192.png','maskable512.png','apple-touch-icon.png','favicon.png','favicon.ico']
 const urls=new Set(assets.map(a=>new URL(a,self.registration.scope).href))
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(cache)
@@ -12,6 +12,12 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 })()))
 self.addEventListener('fetch',e=>{
  const req=e.request,url=new URL(req.url)
+ if(req.destination==='image'&&url.origin==='https://i.discogs.com'){
+  // Cross-origin image requests use no-cors, which requires follow mode.
+  url.search=''
+  e.respondWith(fetch(url,{mode:'no-cors',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'}))
+  return
+ }
  url.search=''
  url.hash=''
  if(req.method!=='GET'||!urls.has(url.href))return

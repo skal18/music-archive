@@ -288,3 +288,26 @@ dialog summary{cursor:pointer}
  .liveEditor .input :is(input:not([type=checkbox]),select){padding-inline:7px}
  .liveEditor .dateRow input[type=date]{flex:1}
 }
+
+/* Discogs preview and independent registration */
+#music .personal{margin:14px 0;padding:12px;background:#1e1e22;border-radius:12px}
+#music .personal fieldset{min-width:0;margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:9px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:0 12px}
+#music .personal legend,#music [role=alert]{color:#ff866a}
+#music .personal label{min-width:0;font-size:14px}
+#music .personal select{display:block;width:100%}
+#music .reference{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#music .pic{width:64px;height:64px;flex:none}
+disc-cover.pic{display:grid;position:relative;overflow:hidden;place-items:center;background:#29292c}
+disc-cover img{position:absolute;width:100%;height:100%;inset:0;object-fit:cover}
+disc-cover a{position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:11px;color:#fff;background:#000c;line-height:1.3;white-space:normal;padding:3px 0}
+#modal>disc-cover.pic{max-width:280px;margin:12px auto}
+
+#music .personal fieldset details{grid-column:1/-1}
+#music .reference span{flex:1;min-width:90px}
+#music .personal textarea{width:100%}
+.rows disc-cover a{font-size:9px;line-height:1.1}
+
+.linkedRecord{min-width:0}
+.linkedRecord>.card{width:100%}
+.catalogueSource{display:block;line-height:1.45;font-size:12px;margin:5px 0;overflow-wrap:anywhere}
+.catalogueSource a{color:var(--accent)}

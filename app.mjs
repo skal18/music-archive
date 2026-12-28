@@ -1,3 +1,8 @@
+import {backup,projectArchive,personalEdit,refresh,kinds,fresh,lifetime} from './catalogue.mjs'
+import {credit,keyOf} from './batch.mjs'
+import {detailsFor} from './covers.mjs'
+import {register} from './registration.mjs'
+import {artwork,rememberCover} from './covers.mjs'
 import {liveType,liveTypes,liveOrder,liveEditor,liveDetail,reportLives} from './live.mjs'
 import {readRoute,routeHash,sortFields} from './routes.mjs'
 import {entity,searchPanel,bindSearch,withTracks} from './music.mjs'
@@ -18,8 +23,22 @@ const heading=(l,k)=>`<div class="line"><h2>${l}</h2>${k?btn('go:'+k,'すべて�
 let all,d,sample,page='home',q={},order='',rows=false,pictures=[],current,mode=1
 const allow={live:false,artist:true,album:true,song:true,genre:true,trend:true,copy:false,bio:false}
 const yen=v=>'¥'+Number(v).toLocaleString('ja-JP')
-const by=(k,id)=>find(d,k,id)
+const lookups=new WeakMap()
+function by(k,id){
+ if(!id)return
+ const rows=d[k]
+ if(!lookups.has(rows))lookups.set(rows,new Map(rows.map(x=>[x.id,x])))
+ return lookups.get(rows).get(id)
+}
 const label=(k,x)=>title(d,k,x)
+function sources(x){
+ const album=by('album',x.album)
+ const refs=[x,album,by('artist',x.artist||album?.artist),...(x.artists||[]).map(id=>by('artist',id))]
+ return [...new Map(refs.filter(t=>t?.discogs).map(t=>[keyOf(t.discogs),t.discogs])).values()]
+}
+function credits(x){
+ return sources(x).map(ref=>'<small data-refkey="'+keyOf(ref)+'" class="catalogueSource">'+credit(ref)+'</small>').join('')
+}
 const name=(k,id)=>by(k,id)?.name||''
 const art=x=>x.photo||x.photos?.[0]||by('album',x.album)?.photo||by('artist',x.artist||x.artists?.[0])?.photo
 function image(src){
@@ -31,7 +50,9 @@ function image(src){
 function preview(src){return src?btn('zoom:'+ (pictures.push(src)-1),image(src),'preview'):image(src)}
 function card(k,x){
  const sub={album:[name('artist',x.artist),page==='home'?'':x.year,page==='home'?'':x.status].filter(Boolean).join(' · '),artist:x.genres?.map(id=>name('genre',id)).join(' · '),song:name('artist',x.artist),copy:[x.type,x.edition,x.country,x.year,x.catalog,x.status].filter(Boolean).join(' · '),live:[liveDate(x),x.venue,x.artists?.map(id=>name('artist',id)).join(' / ')].filter(Boolean).join(' · '),genre:name('genre',x.parent)||'大分類'}[k]
- return btn('view:'+k+':'+x.id,`${k==='genre'?icon('genre'):image(art(x))}${k==='live'?'<span class="liveTag">'+esc(x.status)+' · '+esc(liveType(x))+'</span>':''}<span class="caption"><strong>${esc(label(k,x))}</strong><small>${esc(sub)}</small></span>${page!=='home'&&x.rate?'<span class="score">★ '+x.rate+'</span>':''}`,'card '+k)
+ const button=btn('view:'+k+':'+x.id,`${k==='genre'?icon('genre'):artwork(k,x,k==='album'?x:by('album',x.album),image(art(x)))}${k==='live'?'<span class="liveTag">'+esc(x.status)+' · '+esc(liveType(x))+'</span>':''}<span class="caption"><strong>${esc(label(k,x))}</strong><small>${esc(sub)}</small></span>${page!=='home'&&x.rate?'<span class="score">★ '+x.rate+'</span>':''}`,'card '+k)
+ const links=credits(x)
+ return links?'<div class="linkedRecord">'+button+links+'</div>':button
 }
 const cards=(k,a,compact=false)=>a.length?`<div class="cards ${compact?'rows':''} ${k}">${a.map(x=>card(k,x)).join('')}</div>`:'<p class="empty">該当する記録はありません</p>'
 const metrics=s=>`<div class="metrics"><div>レコード<b>${s.vinyl} 枚</b></div><div>CD<b>${s.cd} 枚</b></div><div>所有合計<b>${s.owned.length} 枚</b></div><div>購入累計<b>${yen(s.total)}</b></div></div>`
@@ -112,7 +133,8 @@ function render(){
   bindCloud()
   return
  }
- d=subset(all,sample)
+ d=projectArchive(subset(all,sample))
+ scheduleCatalogue()
  const sections=Object.keys(pages).filter(k=>k!=='more')
  $('aside').innerHTML=`<div class="brand"><img src="brand.png" alt="">My Music<br>Archive</div>${sections.map(k=>(k==='artist'?'<h4>LIBRARY</h4>':k==='analysis'?'<h4>PERSONAL</h4>':'')+nav(k)).join('')}<footer><i></i> ローカル保存</footer>`
  $('nav').innerHTML=['home','album','copy','live','more'].map(nav).join('')
@@ -242,9 +264,13 @@ function showDetail(k,id){
  pictures=[]
  let html=`<div class="actions">${btn('new:'+k+':'+id,'編集','primary')}${btn('delete:'+k+':'+id,'削除','danger')}${k==='copy'&&x.status==='購入予定'?btn('buy:'+id,'購入済みにする'):''}</div>`
  const related=(l,j,a)=>a.length?heading(l+'（'+a.length+'）')+cards(j,a,true):''
+ for(const ref of sources(x)){
+  html+='<div data-refkey="'+keyOf(ref)+'" class="catalogueSource">'+credit(ref)+' · '+(fresh(ref)?'確認済み':'再確認待ち')+' '+new Date(ref.checked).toLocaleString('ja-JP')+' '+btn('recheck:'+keyOf(ref),'再取得','link')+'</div>'
+ }
  if(k==='live')html+=liveDetail(x,d,{esc,btn,preview,cards,yen})
  if(k==='artist')html+=btn('works:'+id,'作品をまとめて確認')+'<p>ライブ参加 '+list(d,'live',{artists:id,status:'参加済み'}).length+' 回</p>'
- if(k==='song'||k==='copy'&&!x.photo)html+=preview(art(x))
+ if(k==='song')html+=preview(art(x))
+ if((k==='copy'||k==='album')&&!x.photo)html+=artwork(k,x,k==='album'?x:by('album',x.album),k==='copy'?preview(art(x)):'')
  for(const [f,[l,t='text']] of Object.entries(fields[k])){
  if(k==='live')continue
  const v=x[f]
@@ -271,7 +297,18 @@ function edit(k,id,confirmed=false){
  const searchable=!id&&entity[k]
  function connect(){
   if(!searchable)return
-  bindSearch($('#music'),k,esc,d)
+  bindSearch($('#music'),k,esc,d,async(entries,refs,until)=>{
+   const {next,saved}=register(all,sample,entries)
+   await commit(next)
+   saved.forEach(({id,album},i)=>{
+    if(!album)return
+    rememberCover(id,refs[i],until)
+    rememberCover(album,refs[i],until)
+   })
+   const {kind,id}=saved[0]
+   if(saved.length===1)detail(kind,id)
+   else go(kind)
+  },sample)
  }
  if(dep&&!d[dep].length){
  dialog(labels[k]+'を追加',(searchable?searchPanel(k):'')+'<p>手入力の場合は先に'+labels[dep]+'を登録してください。</p>'+btn('practice:'+dep,labels[dep]+'を登録','primary'))
@@ -297,11 +334,11 @@ function edit(k,id,confirmed=false){
  else if(t.startsWith('image'))control=`<input ${attr} type="file" accept="image/jpeg,image/png,image/webp" ${t==='images'?'multiple':''}>${[v].flat().filter(Boolean).map((p,i)=>`<label>${image(p)}<input type="checkbox" name="drop${f}" value="${i}"> この画像を削除</label>`).join('')}`
  else control=`<input ${attr} type="${t==='year'?'number':t}" value="${esc(v)}">`
  if(f==='artists')control+='<div class="dateRow"><input id="performer" placeholder="未登録のアーティスト名"><button type="button" class="newArtist">追加</button></div>'
- if(f==='tracklist')control+=bulkOption
+ if(f==='tracklist'&&!Object.hasOwn(x.discogs?.values||{},f))control+=bulkOption
  const caption=k==='live'&&f==='shows'?'':`<b>${l}${req?' *':''}</b>`
  h+=`<div class="input" data-live="${f}">${caption}${control}</div>`
  }
- dialog(labels[k]+(id?'を編集':'を追加')+(sample?' ・ サンプル':''),(searchable?searchPanel(k):'')+`<form id="editor"${k==='live'?' class="liveEditor"':''}>${h}<div class="save"><button class="primary">保存する</button></div></form>`)
+ dialog(labels[k]+(id?'を編集':'を追加')+(sample?' ・ サンプル':''),credits(x)+(searchable?searchPanel(k):'')+`<form id="editor"${k==='live'?' class="liveEditor"':''}>${h}<div class="save"><button class="primary">保存する</button></div></form>`)
  connect()
  const collect=k==='live'?liveEditor($('#editor'),x,d,{esc,opts}):null
  for(const block of modal.querySelectorAll('.input')){
@@ -328,7 +365,9 @@ function edit(k,id,confirmed=false){
  if(all!==base||!form.isConnected||!modal.open)return
  if(r.coverSource&&x.photo!==r.photo)r.coverSource=''
  const additions=collect?.(r,fd)||[]
- const next=change(additions.length?{...all,artist:[...all.artist,...additions]}:all,k,r)
+ const raw=all[k].find(t=>t.id===r.id)
+ for(const c of form.querySelectorAll('[data-expired]'))r[c.name]=x[c.name]
+ const next=change(additions.length?{...all,artist:[...all.artist,...additions]}:all,k,personalEdit(raw,x,r))
  if(k==='album'&&fd.has('bulk'))next.song=withTracks(next,r)
  await commit(next)
  detail(k,r.id)
@@ -336,7 +375,85 @@ function edit(k,id,confirmed=false){
  }
 }
 
-let busy=false
+let busy=false,checking=false,catalogueTimer,expires=Infinity
+const cooldown=new Map()
+function refsInUse(){
+ return kinds.flatMap(k=>all[k].filter(x=>x.sample===sample&&x.discogs).map(x=>x.discogs))
+}
+function editingArchive(){
+ return busy||syncing||document.activeElement?.matches('input,textarea,select')||!!$('#editor,#basket,.confirmation')&&modal.open||($('#bio')&&$('#bio').value!==all.bio)||!!$('#restore')?.files.length
+}
+function scheduleCatalogue(){
+ clearTimeout(catalogueTimer)
+ const refs=refsInUse()
+ expires=Infinity
+ for(const ref of refs)if(fresh(ref))expires=Math.min(expires,ref.checked+lifetime)
+ if(refs.length)catalogueTimer=setTimeout(checkCatalogue,Math.max(50,Math.min(5000,expires-Date.now())))
+}
+function checkCatalogue(){
+ if(!all||!d||hosted()&&!session())return
+ if(Date.now()>=expires){
+  if(modal.open&&$('#editor,#basket')){
+   const expired=kinds.flatMap(k=>d[k].filter(x=>x.discogs&&!fresh(x.discogs)))
+   for(const x of expired){
+    if(x.id===current?.id){
+     for(const [f,v] of Object.entries(x.discogs.values)){
+      const control=$('#editor')?.elements.namedItem(f)
+      if(control&&control.value===v){
+       control.value=f==='name'?'名称を更新待ち':''
+       control.dataset.expired='1'
+       control.addEventListener('input',()=>delete control.dataset.expired,{once:true})
+      }
+     }
+    }
+    for(const option of modal.querySelectorAll('option'))if(option.value===x.id)option.textContent='再確認待ち'
+   }
+   if(expired.some(x=>x.id===current?.id))$('#modal h2').textContent='記録を編集'
+   render()
+  }else if($('#bio')||$('#restore')){
+   d=projectArchive(subset(all,sample))
+   if($('#output'))updateText()
+   scheduleCatalogue()
+  }else showRoute()
+ }
+
+ const due=new Set(refsInUse().filter(r=>!fresh(r)&&(cooldown.get(keyOf(r))||0)<=Date.now()).map(keyOf))
+ let stale
+ if(due.size){
+  for(const node of (modal.open?modal:main).querySelectorAll('[data-refkey]')){
+   if(!due.has(node.dataset.refkey))continue
+   const rect=(node.closest('.linkedRecord')||node).getBoundingClientRect()
+   if(rect.bottom>=0&&rect.top<=innerHeight&&rect.height){stale=node.dataset.refkey;break}
+  }
+ }
+ if(stale&&!checking&&!editingArchive()&&navigator.onLine&&!document.hidden)updateCatalogue(stale,false)
+ else scheduleCatalogue()
+}
+async function updateCatalogue(key,manual){
+ if(checking||editingArchive()){if(manual)alert('保存・同期後に再試行してください。');return}
+ const ref=refsInUse().find(r=>keyOf(r)===key)
+ if(!ref)return
+ checking=true
+ const base=all,started=Date.now(),library=sample
+ cooldown.set(key,started+60000)
+ try{
+  const {row,checked,until}=await detailsFor(ref,manual)
+  if(keyOf(row)!==key)throw Error('候補が一致しません。')
+  if(library!==sample||base!==all||editingArchive()||hosted()&&!session())return
+  const next=refresh(all,row,checked,library)
+  busy=true
+  try{
+   await save(next)
+   all=next
+   for(const k of kinds)for(const x of next[k])if(x.sample===library&&x.discogs&&keyOf(x.discogs)===key)rememberCover(x.id,row,until)
+   if(session())schedule()
+   if(!(modal.open&&$('#editor,#basket'))&&!document.activeElement?.matches('input,textarea,select')){remember();showRoute()}
+  }finally{busy=false}
+ }catch(err){if(manual)alert('更新できませんでした。'+err.message)}
+ finally{checking=false;scheduleCatalogue()}
+}
+window.addEventListener('online',checkCatalogue)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkCatalogue()})
 async function commit(next,restored=false){
  if(busy)throw Error('保存中です')
  busy=true
@@ -364,6 +481,7 @@ document.addEventListener('click',async e=>{
  const [a,k,id]=action.split(':')
  try{
  switch(a){
+ case 'recheck':await updateCatalogue(k+':'+id,true);break
  case 'go':go(k);break
  case 'switch':go('home',!sample);break
  case 'view':detail(k,id);break
@@ -392,7 +510,7 @@ document.addEventListener('click',async e=>{
    alert('版が未指定です。実物に合わせて所有形態・版と所有状況を選んでください。')
    edit('copy',k);break
   }
-  if(!confirm('所有中に変更しますか？ 購入日や価格は編集画面から記録できます。'))return;await commit(change(all,'copy',{...by('copy',k),status:'所有中'}));detail('copy',k);break
+  if(!confirm('所有中に変更しますか？ 購入日や価格は編集画面から記録できます。'))return;await commit(change(all,'copy',{...all.copy.find(x=>x.id===k),status:'所有中'}));detail('copy',k);break
  case 'liveFilter':q=k==='all'?{}:k==='フェス'?{type:k}:{status:k};order='';render();storeView();break
  case 'reset':q={};order='';render();storeView();break
  case 'grid':case 'rows':rows=a==='rows';render();storeView();break
@@ -418,7 +536,7 @@ document.addEventListener('click',async e=>{
  const data=a==='export'?all:await localValue('before-cloud')
  if(!data)throw Error('まだ初回同期を開始していません')
  const link=document.createElement('a')
- link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}))
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(backup(data))],{type:'application/json'}))
  link.download='music-archive-'+Date.now()+'.json';link.click()
  setTimeout(()=>URL.revokeObjectURL(link.href),30000);break
  }
@@ -468,7 +586,7 @@ try{
 }catch(err){main.textContent='起動できません。ブラウザの保存設定を確認してください。 '+err.message}
 function cloudPanel(){
  const signed=!!session()
- return `<section class="panel cloud"><h2>クラウド同期</h2><small>v15 ・ 他の端末でもオンラインで再読み込みしてください。旧版からの書き込みは停止しています。</small>
+ return `<section class="panel cloud"><h2>クラウド同期</h2><small>v21 ・ 他の端末でもオンラインで再読み込みしてください。旧版からの書き込みは停止しています。</small>
  <p class="syncText"></p>
  ${signed?btn('sync','今すぐ同期','primary')+' '+btn('logout','ログアウト'):`
  <p>My Dashboard と共通の本人アカウントでログインします。初回同期前にこの端末へバックアップを作成します。サンプルは同期しません。</p>
@@ -517,7 +635,7 @@ function schedule(ms=1200){
 function conflict(key,f,left,right,title){
  const kind=key.split(':')[0]
  const label=fields[kind]?.[f]?.[0]||(!f?'削除と変更':'自己紹介')
- const show=v=>v===undefined?'削除':JSON.stringify(v).slice(0,180)
+ const show=v=>v?.discogs||f==='discogs'?'Discogs 連携記録':v===undefined?'削除':JSON.stringify(v).slice(0,180)
  const result=prompt((title||labels[kind]||'プロフィール')+' ・ '+label+' が両方で変更されました。\n1  この端末　'+show(left)+'\n2  クラウド　'+show(right)+'\n1 または 2 を入力（キャンセルで保留）')
  if(!['1','2'].includes(result))throw Error('競合の選択を保留しました')
  return result==='1'
