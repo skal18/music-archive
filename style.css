@@ -311,3 +311,19 @@ disc-cover a{position:absolute;bottom:0;left:0;right:0;text-align:center;font-si
 .linkedRecord>.card{width:100%}
 .catalogueSource{display:block;line-height:1.45;font-size:12px;margin:5px 0;overflow-wrap:anywhere}
 .catalogueSource a{color:var(--accent)}
+
+.albumEditor .input{margin:12px 0}
+.albumGenres,.albumTracks{grid-column:1/-1;min-width:0}
+.genrePair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) 44px;align-items:center;gap:6px;margin:6px 0}
+.genrePair input,.genrePair button,#music .genrePair :is(input,button){min-width:0;width:100%;margin:0}
+.genrePair button{padding:0;min-height:44px;font-size:20px}
+.genreHints:not(:empty){font-size:13px;line-height:1.6;padding:6px 0;overflow-wrap:anywhere}
+.genreHints span,#music .genreHints button{display:inline-block;margin:2px 4px;padding:4px 8px;border:1px solid var(--line);border-radius:12px}
+#music .genreHints button{color:#ff866a;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#music.albumSearch,#music.albumSearch .personal{margin:8px 0;padding:10px}
+#music.albumSearch .personal fieldset{margin:6px 0;padding:6px}
+@media(max-width:540px){
+ .genrePair{grid-template-columns:minmax(0,1fr) 44px}
+ .genrePair button{grid-column:2;grid-row:1/3}
+ #music.albumSearch .personal{padding:6px}
+}

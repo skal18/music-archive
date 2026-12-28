@@ -1,3 +1,4 @@
+import {genreEditor,readGenres,resolveGenres} from './album-genres.mjs'
 import {attach,display} from './catalogue.mjs'
 import {keyOf} from './batch.mjs'
 import {record,validate,duplicate,fields} from './model.mjs'
@@ -36,7 +37,7 @@ export function register(all,sample,entries){
   next[k].unshift(x)
   return x
  }
- const saved=entries.map(({destination,artist,title,year,type,catalog,barcode,edition,genre,style,tracklist,publisher,url,format,ref},i)=>{
+ const saved=entries.map(({destination,artist,title,year,type,catalog,barcode,edition,genre,style,groups,tracklist,publisher,url,format,ref},i)=>{
   const fail=msg=>{throw Error((i+1)+'件目 · '+msg)}
   if(!artist||destination!=='artist'&&!title)fail('名前を入力してください。')
   const linked=k=>ref&&unique(k+':ref:'+keyOf(ref))
@@ -51,13 +52,14 @@ export function register(all,sample,entries){
   if(album&&destination==='album')fail('この作品は登録済みです。')
   if(!album){
    if(style&&!genre)fail('サブジャンルの大分類を入力してください。')
+   // Non-album forms keep their original single-value fields.
    function category(name,parent=''){
     return (unique('genre:name:'+parent+':'+norm(name))||add('genre',{name,parent})).id
    }
-   const genres=genre?[category(genre)]:[]
-   if(style)genres.push(category(style,genres[0]))
+   const genres=groups?resolveGenres(next.genre,sample,groups):genre?[category(genre)]:[]
+   if(!groups&&style)genres.push(category(style,genres[0]))
    album=add('album',{artist:a.id,name:title,year:year||'',status:'',type:'',genres,tracklist:tracklist||'',url:url||''},ref)
-  }else if(genre||style||tracklist&&!ref?.keys.includes('tracklist')||url)fail('既存作品の追加情報は作品の編集画面で変更してください。')
+  }else if(genre||style||groups?.some(g=>g.genre.trim()||g.style.trim())||tracklist&&!ref?.keys.includes('tracklist')||url)fail('既存作品の追加情報は作品の編集画面で変更してください。')
   if(destination==='album')return {kind:'album',id:album.id,album:album.id}
   if(!['copy','wish'].includes(destination))fail('登録先を確認してください。')
   const row=record('copy',{sample,album:album.id,status:destination==='wish'?'購入予定':'所有中',
@@ -73,7 +75,7 @@ export function register(all,sample,entries){
  return {next:validate(next),saved}
 }
 
-export function personalForm(item,destination,esc){
+export function personalForm(item,destination,esc,rows=[]){
  const box=document.createElement('fieldset')
  const v=item.personal
  const copy=['copy','wish'].includes(destination)
@@ -82,9 +84,10 @@ export function personalForm(item,destination,esc){
   input('artist','アーティスト',true)+(destination==='artist'?'':input('title','作品名',true)+input('year','発売年'))+
   (copy?'<label>媒体<select data-own="type"><option value="">未指定</option>'+fields.copy.type[1].filter(Boolean).map(t=>'<option>'+t+'</option>').join('')+'</select></label>'+
    input('barcode','バーコード')+input('catalog','規格品番')+input('edition','版・プレス')+input('publisher','レーベル')+input('format','媒体の詳細'):'')+
-  (destination==='artist'?'':'<details><summary>新規作品の追加情報</summary>'+input('genre','ジャンル')+input('style','サブジャンル')+
+  (destination==='artist'?'':destination==='album'?'<div class="albumGenres"></div><label class="albumTracks">収録曲（1行1曲）<textarea autocomplete="off" data-own="tracklist">'+esc(v.tracklist||'')+'</textarea></label>':'<details><summary>新規作品の追加情報</summary>'+input('genre','ジャンル')+input('style','サブジャンル')+
    '<label>収録曲（1行1曲）<textarea autocomplete="off" data-own="tracklist">'+esc(v.tracklist||'')+'</textarea></label>'+
    input('url','自分で用意した外部リンク')+'<small>登録した作品・発売盤の画像をオンラインで取得します。外部リンクで別のDiscogs作品を指定できます。</small></details>')
+ if(destination==='album')genreEditor(box.querySelector('.albumGenres'),rows,item.groups,groups=>{item.groups=groups})
  if(copy)box.querySelector('select').value=v.type||''
  for(const control of box.querySelectorAll('[data-own]'))control.oninput=()=>{item.touched?.add(control.dataset.own);v[control.dataset.own]=control.value}
  return box
@@ -92,6 +95,7 @@ export function personalForm(item,destination,esc){
 
 export function readPersonal(box,destination){
  const values={destination}
+ if(destination==='album')values.groups=readGenres(box)
  for(const c of box.querySelectorAll('[data-own]'))values[c.dataset.own]=c.value.trim()
  return values
 }

@@ -1,3 +1,4 @@
+import {genreEditor,initialGroups,readGenres,resolveGenres} from './album-genres.mjs'
 import {backup,projectArchive,personalEdit,refresh,kinds,fresh,lifetime} from './catalogue.mjs'
 import {credit,keyOf} from './batch.mjs'
 import {detailsFor} from './covers.mjs'
@@ -21,6 +22,7 @@ const btn=(a,l,c='')=>`<button type="button" data-a="${a}" class="${c}">${l}</bu
 const nav=k=>btn('go:'+k,icon(k)+pages[k],page===k?'active':'')
 const heading=(l,k)=>`<div class="line"><h2>${l}</h2>${k?btn('go:'+k,'すべて見る　→','link'):''}</div>`
 let all,d,sample,page='home',q={},order='',rows=false,pictures=[],current,mode=1
+const hiddenAlbum=new Set(['status','url','credit','links','coverSource','trackSource'])
 const allow={live:false,artist:true,album:true,song:true,genre:true,trend:true,copy:false,bio:false}
 const yen=v=>'¥'+Number(v).toLocaleString('ja-JP')
 const lookups=new WeakMap()
@@ -272,7 +274,7 @@ function showDetail(k,id){
  if(k==='song')html+=preview(art(x))
  if((k==='copy'||k==='album')&&!x.photo)html+=artwork(k,x,k==='album'?x:by('album',x.album),k==='copy'?preview(art(x)):'')
  for(const [f,[l,t='text']] of Object.entries(fields[k])){
- if(k==='live')continue
+ if(k==='live'||k==='album'&&hiddenAlbum.has(f))continue
  const v=x[f]
  if(f==='mbid'||f==='name'||!v||!String(v).length)continue
  if(t==='image'||t==='images'){html+=(t==='images'?v:[v]).map(preview).join('');continue}
@@ -315,14 +317,15 @@ function edit(k,id,confirmed=false){
  return connect()
  }
  if(!k)return dialog('記録を追加',Object.keys(fields).map(j=>btn('practice:'+j,icon(j)+labels[j])).join(''))
- current=id?by(k,id):record(k,{sample})
+ current=id?by(k,id):record(k,k==='album'?{sample,status:''}:{sample})
  const x=current
  let h=''
  for(const [f,[l,t='text',req]] of k==='live'?liveOrder.map(f=>[f,fields.live[f]]):Object.entries(fields[k])){
- if(f==='mbid')continue
+ if(f==='mbid'||k==='album'&&hiddenAlbum.has(f))continue
  const v=x[f],attr='name="'+f+'" '+(req?'required':'')
  let control
- if(t==='days')control='<div id="days"></div>'
+ if(k==='album'&&f==='genres')control='<div class="albumGenres"></div>'
+ else if(t==='days')control='<div id="days"></div>'
  else if(k==='live'&&f==='type')control=`<select ${attr}>${opts(t.slice(2).includes(v)?[...liveTypes,v]:liveTypes,v)}</select>`
  else if(k==='live'&&f==='status'&&v==='参加中止')control=`<div class="legacyStatus">参加中止 <button type="button" class="changeStatus">変更</button></div><select ${attr} hidden disabled>${opts(t,v)}</select>`
  else if(t==='shows')control='<div id="stages"></div><button type="button" class="newShow">＋ セットリストを追加</button>'
@@ -338,12 +341,14 @@ function edit(k,id,confirmed=false){
  const caption=k==='live'&&f==='shows'?'':`<b>${l}${req?' *':''}</b>`
  h+=`<div class="input" data-live="${f}">${caption}${control}</div>`
  }
- dialog(labels[k]+(id?'を編集':'を追加')+(sample?' ・ サンプル':''),credits(x)+(searchable?searchPanel(k):'')+`<form id="editor"${k==='live'?' class="liveEditor"':''}>${h}<div class="save"><button class="primary">保存する</button></div></form>`)
+ dialog(labels[k]+(id?'を編集':'を追加')+(sample?' ・ サンプル':''),credits(x)+(searchable?searchPanel(k):'')+`<form id="editor"${k==='live'?' class="liveEditor"':k==='album'?' class="albumEditor"':''}>${h}<div class="save"><button class="primary">保存する</button></div></form>`)
  connect()
+ let albumDirty=false
+ if(k==='album')genreEditor($('#editor .albumGenres'),d.genre,initialGroups(d.genre,x.genres),()=>{albumDirty=true})
  const collect=k==='live'?liveEditor($('#editor'),x,d,{esc,opts}):null
  for(const block of modal.querySelectorAll('.input')){
  const input=block.querySelector('input:not([type=checkbox]),textarea,select')
- if(input&&block.querySelector('b'))input.setAttribute('aria-label',block.querySelector('b').textContent)
+ if(input&&!input.closest('.albumGenres')&&block.querySelector('b'))input.setAttribute('aria-label',block.querySelector('b').textContent)
  }
  $('#editor').onsubmit=async e=>{
  e.preventDefault()
@@ -351,7 +356,7 @@ function edit(k,id,confirmed=false){
  form.querySelector('.save button').disabled=true
  try{
  for(const [f,[,t='text']] of Object.entries(fields[k])){
- if(f==='mbid'||k==='live'&&(!liveOrder.includes(f)||f==='status'&&!fd.has(f)))continue
+ if(f==='mbid'||k==='album'&&(hiddenAlbum.has(f)||f==='genres')||k==='live'&&(!liveOrder.includes(f)||f==='status'&&!fd.has(f)))continue
  if(t==='days'||t==='shows')continue
  if(t==='images'||t==='image'){
  const old=[x[f]].flat().filter((p,i)=>p&&!fd.getAll('drop'+f).includes(String(i)))
@@ -367,7 +372,12 @@ function edit(k,id,confirmed=false){
  const additions=collect?.(r,fd)||[]
  const raw=all[k].find(t=>t.id===r.id)
  for(const c of form.querySelectorAll('[data-expired]'))r[c.name]=x[c.name]
- const next=change(additions.length?{...all,artist:[...all.artist,...additions]}:all,k,personalEdit(raw,x,r))
+ let prepared=additions.length?{...all,artist:[...all.artist,...additions]}:all
+ if(albumDirty){
+  prepared={...prepared,genre:[...all.genre]}
+  r.genres=resolveGenres(prepared.genre,sample,readGenres(form))
+ }
+ const next=change(prepared,k,personalEdit(raw,x,r))
  if(k==='album'&&fd.has('bulk'))next.song=withTracks(next,r)
  await commit(next)
  detail(k,r.id)
@@ -586,7 +596,7 @@ try{
 }catch(err){main.textContent='起動できません。ブラウザの保存設定を確認してください。 '+err.message}
 function cloudPanel(){
  const signed=!!session()
- return `<section class="panel cloud"><h2>クラウド同期</h2><small>v21 ・ 他の端末でもオンラインで再読み込みしてください。旧版からの書き込みは停止しています。</small>
+ return `<section class="panel cloud"><h2>クラウド同期</h2><small>v22 ・ 他の端末でもオンラインで再読み込みしてください。旧版からの書き込みは停止しています。</small>
  <p class="syncText"></p>
  ${signed?btn('sync','今すぐ同期','primary')+' '+btn('logout','ログアウト'):`
  <p>My Dashboard と共通の本人アカウントでログインします。初回同期前にこの端末へバックアップを作成します。サンプルは同期しません。</p>

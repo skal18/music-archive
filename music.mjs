@@ -1,3 +1,4 @@
+import {showGenres} from './album-genres.mjs'
 import {fill,attribution} from './catalogue.mjs'
 import {personalForm,readPersonal} from './registration.mjs'
 import {thumbnail} from './covers.mjs'
@@ -19,7 +20,7 @@ export function withTracks(d,album){
 }
 
 export function searchPanel(k){
- return `${k==='copy'?'<section id="scan"></section><label><input type="checkbox" id="continuous"> 連続読み取り</label>':''}<small class="pendingNotice">Discogs 検索・詳細表示が利用できます。基本情報は自動入力されます。画像・ジャンル・発売国などは参照専用です。</small><div id="basket"></div><details id="music"><summary>Discogs で検索・確認</summary>
+ return `${k==='copy'?'<section id="scan"></section><label><input type="checkbox" id="continuous"> 連続読み取り</label>':''}${k==='album'?'':'<small class="pendingNotice">Discogs 検索・詳細表示が利用できます。基本情報は自動入力されます。画像・ジャンル・発売国などは参照専用です。</small>'}<div id="basket"></div><details id="music"${k==='album'?' class="albumSearch" open':''}><summary>Discogs で検索・確認</summary>
  <small>${NOTICE}</small>
  ${k==='artist'?'':'<input maxlength="120" placeholder="作品名" aria-label="作品名で検索" name="title">'}
  <input maxlength="120" placeholder="アーティスト名" aria-label="アーティスト名で検索" name="artist">
@@ -144,21 +145,25 @@ export function bindSearch(panel,k,esc,archive,savePersonal,sample){
   const form=document.createElement('form')
   form.className='personal'
   form.innerHTML='<strong>'+(sample?'サンプル':'自分の記録')+'に登録</strong><small>自動入力した基本情報を確認してください。変更した欄は本人の入力として保持します。同名の記録は再利用します。</small>'
+  if(k==='album')form.querySelector('small').textContent='変更した欄は自分の入力として保存します。'
   for(const {draft,destination} of items){
    if(draft.row&&items.length>1)form.insertAdjacentHTML('beforeend','<div class="reference">'+thumbnail(draft.row)+esc(draft.row.title)+' '+credit(draft.row)+'</div>')
-   form.append(personalForm(draft,destination,esc))
+   const box=personalForm(draft,destination,esc,archive.genre)
+   form.append(box)
+   showGenres(box,draft.original)
   }
   form.insertAdjacentHTML('beforeend','<small role="alert"></small><button type="submit" class="primary">'+(items.length>1?items.length+'件をまとめて':'')+'保存する</button>')
   form.addEventListener('unlink',()=>{
    for(const [i,box] of [...form.querySelectorAll('fieldset')].entries()){
     const item=items[i].draft
+    showGenres(box,null)
     if(item.original)for(const c of box.querySelectorAll('[data-own]'))if(!item.touched.has(c.dataset.own))c.value=''
    }
    items=items.map(({destination})=>({destination,draft:{}}))
   })
   form.onsubmit=async e=>{
    e.preventDefault()
-   const submit=form.querySelector('button')
+   const submit=form.querySelector('button[type="submit"]')
    if(submit.disabled)return
    submit.disabled=true
    try{
@@ -196,7 +201,7 @@ export function bindSearch(panel,k,esc,archive,savePersonal,sample){
     const key=new URLSearchParams(query).toString()
     const data=cache.get(key)||await lookup(query,job.signal)
     if(job!==active||!form.isConnected)break
-    enrich(item,data);fill(item,boxes[i])
+    enrich(item,data);fill(item,boxes[i]);showGenres(boxes[i],item.original)
    }catch{if(job!==active)break;failed++}
   }
   delete form.dataset.waiting
@@ -246,7 +251,7 @@ export function bindSearch(panel,k,esc,archive,savePersonal,sample){
   }
   detail.scrollIntoView({block:'start'})
   function ready(){
-   if(form){delete form.dataset.waiting;fill(item,form)}
+   if(form){delete form.dataset.waiting;fill(item,form);showGenres(form,item.original)}
    for(const input of controls)if(!item.edited.has(input.dataset.key))input.value=x[input.dataset.key]||''
    el('.loading').textContent='詳細取得済み'
    summary()
