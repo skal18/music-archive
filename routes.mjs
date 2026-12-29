@@ -5,7 +5,7 @@ const filters={
  album:['year','artist','genres','rate','status'],artist:['genres'],
  song:['artist','genres'],copy:['media','status'],live:['liveYear','artists','status','venue','type']
 }
-export const sortFields=k=>['name',...['year','rate','genres','artist','date','price'].filter(f=>fields[k][f])]
+export const sortFields=k=>['name',...['year','rate','genres','artist','date','price'].filter(f=>fields[k][f]&&!(k==='copy'&&f==='date'))]
 
 // Only library navigation belongs in the fragment. Never serialize an editor or a record.
 export function readRoute(hash,defaultSample){

@@ -20,7 +20,7 @@ export function withTracks(d,album){
 }
 
 export function searchPanel(k){
- return `${k==='copy'?'<section id="scan"></section><label><input type="checkbox" id="continuous"> 連続読み取り</label>':''}${k==='album'?'':'<small class="pendingNotice">Discogs 検索・詳細表示が利用できます。基本情報は自動入力されます。画像・ジャンル・発売国などは参照専用です。</small>'}<div id="basket"></div><details id="music"${k==='album'?' class="albumSearch" open':''}><summary>Discogs で検索・確認</summary>
+ return `${k==='copy'?'<section id="scan"></section><label><input type="checkbox" id="continuous"> 連続読み取り</label>':''}${k==='album'||k==='copy'?'':'<small class="pendingNotice">Discogs 検索・詳細表示が利用できます。基本情報は自動入力されます。画像・ジャンル・発売国などは参照専用です。</small>'}<div id="basket"></div><details id="music"${k==='album'?' class="albumSearch" open':''}><summary>Discogs で検索・確認</summary>
  <small>${NOTICE}</small>
  ${k==='artist'?'':'<input maxlength="120" placeholder="作品名" aria-label="作品名で検索" name="title">'}
  <input maxlength="120" placeholder="アーティスト名" aria-label="アーティスト名で検索" name="artist">
@@ -145,10 +145,11 @@ export function bindSearch(panel,k,esc,archive,savePersonal,sample){
   const form=document.createElement('form')
   form.className='personal'
   form.innerHTML='<strong>'+(sample?'サンプル':'自分の記録')+'に登録</strong><small>自動入力した基本情報を確認してください。変更した欄は本人の入力として保持します。同名の記録は再利用します。</small>'
+  if(k==='copy')form.querySelector('small').textContent='アルバムを作成せずに登録できます。'
   if(k==='album')form.querySelector('small').textContent='変更した欄は自分の入力として保存します。'
   for(const {draft,destination} of items){
    if(draft.row&&items.length>1)form.insertAdjacentHTML('beforeend','<div class="reference">'+thumbnail(draft.row)+esc(draft.row.title)+' '+credit(draft.row)+'</div>')
-   const box=personalForm(draft,destination,esc,archive.genre)
+   const box=personalForm(draft,destination,esc,archive.genre,archive.album,archive.artist)
    form.append(box)
    showGenres(box,draft.original)
   }
@@ -169,6 +170,7 @@ export function bindSearch(panel,k,esc,archive,savePersonal,sample){
    try{
     const entries=[...form.querySelectorAll('fieldset')].map((box,i)=>{
      const {draft,destination}=items[i],entry=readPersonal(box,destination)
+     if(['copy','wish'].includes(destination)&&draft.original?.entity==='release')entry.format=draft.autofilled?.format||''
      entry.ref=attribution(draft,entry)
      return entry
     })
@@ -215,7 +217,7 @@ export function bindSearch(panel,k,esc,archive,savePersonal,sample){
   const x=item.row
   if(active?.key===new URLSearchParams({kind:kindOf(x),id:x.id}).toString())return
   stop();panel.open=true
-  const fields=x.entity==='artist'?['title','profile']:Object.keys(labels).filter(f=>f!=='profile'&&(x.entity==='release'||!['country','label','catalog','barcode'].includes(f)))
+  const fields=x.entity==='artist'?['title','profile']:Object.keys(labels).filter(f=>!(k==='copy'&&['country','media'].includes(f))&&f!=='profile'&&(x.entity==='release'||!['country','label','catalog','barcode'].includes(f)))
   detail.innerHTML=`<p>一時編集 · 保存されません　${credit(x)}</p><small class="loading"></small>
     ${fields.map(f=>`<label>${labels[f]}${['tracks','profile'].includes(f)?`<textarea autocomplete="off" data-key="${f}"></textarea>`:`<input autocomplete="off" data-key="${f}">`}</label>`).join('')}
     <button class="return">候補へ戻る</button>`
@@ -304,9 +306,9 @@ export function bindSearch(panel,k,esc,archive,savePersonal,sample){
    }
    const note=identifierNote(args,[hit.catalog],hit.barcodes)
    const name=hit.title.split(' - ').at(-1)
-   const known=archive[hit.entity==='artist'?'artist':'album'].some(r=>normalized(r.name)===normalized(name))
+   const known=hit.entity==='release'?archive.copy.some(r=>r.discogs?.entity==='release'&&r.discogs.id===hit.id):archive[hit.entity==='artist'?'artist':'album'].some(r=>normalized(r.name)===normalized(name))
    const b=button(div,'candidate','',()=>inspect(draft(hit)))
-   b.innerHTML=`<span>${esc(hit.title)}<small>${esc([hit.info,note,known?'同名登録あり':''].filter(Boolean).join(' · '))}</small></span>`
+   b.innerHTML=`<span>${esc(hit.title)}<small>${esc([hit.info,note,known?(hit.entity==='release'?'登録済み':'同名登録あり'):''].filter(Boolean).join(' · '))}</small></span>`
    b.insertAdjacentHTML('afterbegin',thumbnail(hit))
    div.insertAdjacentHTML('beforeend',credit(hit))
    if(hit.entity==='artist')button(div,'works','作品をまとめて確認',()=>{selected.clear();destination='album';search({kind:'album',works:hit.id})})

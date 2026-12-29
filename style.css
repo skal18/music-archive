@@ -327,3 +327,30 @@ disc-cover a{position:absolute;bottom:0;left:0;right:0;text-align:center;font-si
  .genrePair button{grid-column:2;grid-row:1/3}
  #music.albumSearch .personal{padding:6px}
 }
+
+.copyEditor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin-top:16px}
+.copyEditor .input{margin:0;min-width:0}
+.copyEditor .input b{font-size:14px}
+.copyEditor :is(input,select,textarea){min-width:0;width:100%}
+.copyEditor input[type=checkbox]{width:auto}
+.copyEditor :is([data-live=photo],.copyExtra,.save){grid-column:1/-1}
+.copyExtra{border-top:1px solid var(--line);padding:12px 0}
+.copyExtra summary{color:#ff866a;cursor:pointer}
+.copyExtra .input{margin:10px 0}
+.copyArtist{font-size:18px;margin:14px 0}
+#music:has([name=barcode]) .personal label{margin:5px 0}
+@media(max-width:600px){
+ .copyEditor{gap:10px}
+ .copyEditor :is([data-live=work],[data-live=performer],[data-live=album],[data-live=publisher],[data-live=barcode]){grid-column:1/-1}
+ .copyEditor [data-live=year]{grid-column:2;grid-row:3}
+ #music:has([name=barcode]) .personal{padding:6px}
+}
+
+.copyEditor .save{top:auto;padding:10px 0 14px}
+.copyEditor .input :is(input:not([type=checkbox]),select){height:42px;padding:6px 10px}
+.copyEditor input[type=file]{font-size:13px}
+#modal:has(.copyEditor) #scan+label{margin:10px 0}
+#modal:has(.copyEditor) #music{margin:10px 0;padding:12px}
+#modal:has(.copyEditor) #scan .actions{margin:10px 0 6px}
+#modal:has(.copyEditor) #scan small{font-size:12px}
+#modal:has(.copyEditor) :is(input,textarea,select){scroll-margin:76px 0 92px}

@@ -1,4 +1,4 @@
-import {validSource} from './catalogue.mjs'
+import {validSource,display} from './catalogue.mjs'
 export const labels={artist:'アーティスト',album:'アルバム',song:'楽曲',genre:'ジャンル',copy:'コレクション',live:'ライブ'}
 const rate=['評価','rate'],genres=['ジャンル','*genre'],note=['感想','memo'],url=['外部リンク','url'],artist=['アーティスト','@artist',true],album=['収録作品','@album',true],price=['購入価格（円）','number'],photo=['写真','image'],name=['名前','text',true]
 export const fields={
@@ -6,7 +6,7 @@ export const fields={
  album:{name:['作品名','text',true],artist,photo:['ジャケット','image'],year:['発売年','year'],genres,type:['作品種別',['アルバム','EP','シングル','ライブ盤','ベスト盤','その他']],rate,status:['試聴状況',['聴いた','聴きたい']],tracks:['お気に入り曲','memo'],note,url},
  song:{name:['曲名','text',true],artist,album:['収録アルバム','@album'],rate:['お気に入り度','rate'],genres,mood:['場面・気分'],note,url},
  genre:{name,parent:['大分類','@genre'],rate:['お気に入り度','rate']},
- copy:{album,type:['所有形態',['LP','EP','7インチ','12インチ','CD','その他']],edition:['版・プレス'],status:['所有状況',['所有中','購入予定','売却済み']],quality:['購入時',['未設定','新品','中古']],disc:['盤面の状態'],sleeve:['ジャケットの状態'],price,date:['購入日','date'],shop:['購入店舗'],photo,sale:['売却価格（円）','number'],note:['備考','memo']},
+ copy:{album:['アルバム（任意）','@album'],type:['所有形態',['LP','EP','7インチ','12インチ','CD','その他']],edition:['版・プレス'],status:['所有状況',['所有中','購入予定','売却済み']],quality:['購入時',['未設定','新品','中古']],disc:['盤面の状態'],sleeve:['ジャケットの状態'],price,date:['購入日','date'],shop:['購入店舗'],photo,sale:['売却価格（円）','number'],note:['備考','memo']},
  live:{name:['公演名・ツアー名','text',true],date:['参加日','date'],artists:['アーティスト','*artist'],venue:['会場'],city:['都市'],type:['区分',['単独公演','フェス','対バン','その他']],status:['参加状況',['参加済み','参加予定']],price:['チケット代（円）','number'],rate,note,set:['セットリスト（自由記入）','memo'],best:['印象に残った曲'],photos:['ライブ写真','images'],ticket:['チケット画像','image'],sets:['出演者別の記録','sets']}
 }
 const mbid=['MusicBrainz ID'],links=['追加の外部リンク（1行に1件）','memo']
@@ -17,6 +17,9 @@ const extra={
  copy:{pressTitle:['盤のタイトル'],country:['発売国'],year:['発売年','year'],publisher:['レーベル'],catalog:['規格品番'],barcode:['バーコード'],format:['媒体の詳細'],mbid,coverSource:['画像出典','url']}
 }
 for(const [k,more] of Object.entries(extra))Object.assign(fields[k],more)
+// Optional on v22 records. Do not migrate old rows just by viewing them.
+export const copyFields={work:['作品名'],performer:['アーティスト名'],genre:['ジャンル'],style:['サブジャンル'],tracklist:['収録曲（1行1曲）','memo'],url:['外部リンク','url']}
+Object.assign(fields.copy,copyFields)
 fields.album.type[1].push('コンピレーション','')
 fields.album.status[1].push('')
 fields.copy.type[1].push('レコード','')
@@ -40,7 +43,8 @@ export function validate(d){
    for(const f of Object.keys(extra[k]||{}))if(!Object.hasOwn(x,f))x[f]=f==='shows'?{}:f==='days'?[]:''
    const linked=Object.hasOwn(x,'discogs')
    if(linked)check(validSource(k,x.discogs),'Discogs の登録情報を確認してください。')
-   check(Object.keys(x).length===Object.keys(s).length+2+Number(linked))
+   const missing=k==='copy'?Object.keys(copyFields).filter(f=>!Object.hasOwn(x,f)).length:0
+   check(Object.keys(x).length+missing===Object.keys(s).length+2+Number(linked))
    if(x.mbid){
     check(typeof x.mbid==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(x.mbid),'MusicBrainz ID を確認してください')
     const key=x.sample+x.mbid.toLowerCase()
@@ -48,6 +52,7 @@ export function validate(d){
     seen.add(key)
    }
    for(const [f,[l,t='text',required]] of Object.entries(s)){
+    if(k==='copy'&&Object.hasOwn(copyFields,f)&&!Object.hasOwn(x,f))continue
     const v=x[f],err=labels[k]+'「'+l+'」を確認してください。関連する記録が残っている場合は先に変更してください。'
     const pic=p=>typeof p==='string'&&((x.sample&&/^(art[0-8]|gig)$/.test(p))||(/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(p)&&p.length<12000000))
     if(required)check(Array.isArray(v)?v.length:str(v)&&v.trim(),err)
@@ -79,6 +84,7 @@ export function validate(d){
     }
    }
    if(k==='live')check(!x.end||x.date&&x.date<=x.end,'最終日は初日以降の日付を指定してください。')
+   if(k==='copy'&&!x.album)check(x.work?.trim()&&x.performer?.trim(),'作品名とアーティスト名を入力するか、アルバムを選んでください。')
    if(k==='song'&&x.album)check(d.album.find(a=>a.id===x.album).artist===x.artist,'楽曲とアルバムのアーティストが異なります')
    if(k==='genre'&&x.parent)check(!d.genre.find(g=>g.id===x.parent).parent,'ジャンルは大分類とサブジャンルの2階層です')
   }
@@ -88,24 +94,72 @@ export function validate(d){
 export function change(d,k,x,remove=false){
  const a=d[k].filter(r=>r.id!==x.id)
  if(!remove)a.splice(Math.max(0,d[k].findIndex(r=>r.id===x.id)),0,x)
+ if(remove&&k==='album'){
+  const copy=d.copy.map(c=>c.album===x.id?detach(d,c):c)
+  return validate({...d,album:a,copy})
+ }
  return validate({...d,[k]:a})
 }
 export function subset(d,sample=false){
  return {...d,...Object.fromEntries(Object.keys(fields).map(k=>[k,d[k].filter(x=>x.sample===sample)]))}
 }
-export const duplicate=(d,x)=>d.copy.some(r=>x.id!==r.id&&(x.mbid&&r.mbid?x.mbid.toLowerCase()===r.mbid.toLowerCase():x.album===r.album&&x.type===r.type&&x.edition.trim().toLowerCase()===r.edition.trim().toLowerCase()))
+// Only copy raw personal values. Inherited API fields keep a timed snapshot.
+export function detach(d,c){
+ const album=find(d,'album',c.album)
+ if(!album)return c
+ const artist=find(d,'artist',album.artist)
+ const out={...c,album:''}
+ if(!out.url&&album.url&&/^https:\/\/(?:www\.)?discogs\.com\/(?:[a-z]{2}\/)?(?:master|release)\/[1-9]/i.test(album.url)&&!c.discogs)out.url=album.url
+ const ref=c.discogs||album.discogs||(!c.performer&&artist.discogs?.values.name!==undefined?artist.discogs:null)
+ if(ref)out.discogs={...ref,values:c.discogs?{...ref.values}:{}}
+ for(const [key,source] of [['work',album],['performer',artist]]){
+  if(out[key])continue
+  if(!Object.hasOwn(source.discogs?.values||{},'name')){
+   out[key]=source.name
+   continue
+  }
+  out[key]='名称を更新待ち'
+  const from=source.discogs
+  if(!ref)throw Error('アーティスト名を入力してから紐づけを解除してください。')
+  // A different edition must be looked up by its own ID.
+  const same=from.id===ref.id&&from.entity===ref.entity
+  out.discogs.values[key]=same?from.values.name:''
+  out.discogs.checked=same?Math.min(out.discogs.checked,from.checked):1
+ }
+ return out
+}
+export const performer=(d,x)=>x.performer||find(d,'artist',find(d,'album',x.album)?.artist)?.name||''
+const canon=v=>(v||'').normalize('NFKC').trim().toLowerCase().replace(/[\s-]/g,'')
+const barcode=v=>canon(v).replace(/^0(?=[0-9]{12}$)/,'')
+export function duplicate(d,x){
+ return d.copy.some(raw=>{
+  if(x.id===raw.id||x.sample!==raw.sample)return false
+  const r=display(raw)
+  const releases=x.discogs?.entity==='release'&&r.discogs?.entity==='release'
+  if(releases&&x.discogs.id===r.discogs.id)return true
+  if(x.mbid&&r.mbid)return x.mbid.toLowerCase()===r.mbid.toLowerCase()
+  if(x.barcode&&r.barcode)return barcode(x.barcode)===barcode(r.barcode)
+  if(releases||x.type!==r.type)return false
+  if(x.catalog&&r.catalog)return canon(x.catalog)===canon(r.catalog)&&canon(performer(d,x))===canon(performer(d,r))
+  if(canon(x.edition)!==canon(r.edition))return false
+  if(x.album&&x.album===r.album)return true
+  if([x,r].some(v=>v.work==='名称を更新待ち'))return false
+  return canon(title(d,'copy',x))===canon(title(d,'copy',r))&&canon(performer(d,x))===canon(performer(d,r))
+ })
+}
 export const media=x=>x.type==='CD'?'CD':!x.type||x.type==='その他'?'その他':'レコード'
 export const favorites=a=>a.filter(x=>x.rate>=4).sort((x,y)=>y.rate-x.rate)
 export const counts=a=>Object.entries(a.reduce((m,k)=>{m[k]=(m[k]||0)+1;return m},Object.create(null))).sort((a,b)=>b[1]-a[1])
 export const find=(d,k,id)=>d[k].find(r=>r.id===id)
-export const title=(d,k,x)=>k==='copy'?find(d,'album',x.album).name:x.name
+export const title=(d,k,x)=>k==='copy'?x.work||find(d,'album',x.album)?.name||'名称を更新待ち':x.name
 // Prefer actual attendance over the old event range, without rewriting the record.
 export const attendance=x=>x.days?.length?[...x.days].sort():x.date?[x.date]:[]
 export const liveDate=x=>attendance(x)[0]||''
 export function list(d,k,q={},order=''){
- const value=(x,f)=>k==='live'&&f==='date'?liveDate(x):f==='name'?title(d,k,x):f==='artist'?find(d,'artist',x.artist)?.name||'':f==='genres'?x.genres.map(g=>find(d,'genre',g).name).sort().join():x[f]
+ const value=(x,f)=>k==='copy'&&f==='artist'?performer(d,x):k==='live'&&f==='date'?liveDate(x):f==='name'?title(d,k,x):f==='artist'?find(d,'artist',x.artist)?.name||'':f==='genres'?x.genres.map(g=>find(d,'genre',g).name).sort().join():x[f]
  let a=d[k].filter(x=>Object.entries(q).every(([f,v])=>{
   if(!v)return true
+  if(f==='text'&&k==='copy')return [title(d,k,x),performer(d,x),x.type,x.year,x.publisher,x.catalog,x.barcode,x.genre,x.style,x.tracklist,x.quality,x.disc,x.sleeve,x.price].join(' ').normalize('NFKC').toLowerCase().includes(v.normalize('NFKC').toLowerCase())
   if(f==='text'&&k==='live')return [x.name,x.type,x.status,x.venue,x.note,...attendance(x),...x.artists.map(id=>find(d,'artist',id).name),...Object.values(x.shows).flatMap(p=>[p.stage,p.note,...p.tracks.map(t=>t.title)])].join(' ').normalize('NFKC').toLowerCase().includes(v.normalize('NFKC').toLowerCase())
   if(f==='text')return [title(d,k,x),value(x,'artist'),...(x.artists||[]).map(id=>find(d,'artist',id).name),...Object.keys(fields[k]).filter(key=>!['image','images','sets','shows'].includes(fields[k][key][1])).map(key=>value(x,key))].join(' ').normalize('NFKC').toLowerCase().includes(v.normalize('NFKC').toLowerCase())
   if(f==='media')return media(x)===v

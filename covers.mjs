@@ -22,7 +22,7 @@ export function thumbnail(x){
 export function artwork(k,x,album,fallback){
  if(!['album','copy'].includes(k)||x.photo||album?.photo)return fallback
  const key=cache.has(x.id)?x.id:album?.id
- const ref=reference(album?.url)||x.discogs||album?.discogs
+ const ref=reference(x.url)||reference(album?.url)||(x.discogs?.entity==='artist'?null:x.discogs)||album?.discogs
  if(!cache.has(key)&&!ref)return fallback
  return '<disc-cover class="pic missing" data-key="'+key+'" data-ref="'+(ref?ref.entity+':'+ref.id:'')+'">♪</disc-cover>'
 }

@@ -1,4 +1,4 @@
-import {empty,fields,validate,subset} from './model.mjs'
+import {empty,fields,copyFields,validate,subset} from './model.mjs'
 
 const canonical=v=>v&&typeof v==='object'
  ?Array.isArray(v)?v.map(canonical):Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])]))
@@ -84,6 +84,7 @@ export async function pack(d){
  for(const kind in fields)for(const x of d[kind])if(!x.sample){
   const row=await mapImages(x,encode)
   // Keep old cloud rows byte-for-field compatible until new fields are used.
+  if(kind==='copy')for(const f in copyFields)if(row[f]==='')delete row[f]
   if(kind==='live')for(const f of ['end','days','country','goods','seat','companions','links','shows']){
    if(row[f]===''||row[f]&&typeof row[f]==='object'&&!Object.keys(row[f]).length)delete row[f]
   }

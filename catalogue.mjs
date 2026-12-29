@@ -6,7 +6,7 @@ export const kinds=['artist','album','copy']
 const map={
  artist:{name:'artist'},
  album:{name:'title',year:'year',tracklist:'tracklist'},
- copy:{year:'year',publisher:'publisher',format:'format',type:'type',catalog:'catalog',barcode:'barcode'}
+ copy:{work:'title',performer:'artist',tracklist:'tracklist',year:'year',publisher:'publisher',format:'format',type:'type',catalog:'catalog',barcode:'barcode'}
 }
 function media(value){
  if(/\bCD\b/i.test(value))return 'CD'
@@ -50,7 +50,7 @@ export function attach(row,kind,ref){
  for(const [field,key] of Object.entries(map[kind])){
   if(!ref.keys.includes(key)||!row[field])continue
   values[field]=row[field]
-  row[field]=field==='name'?'名称を更新待ち':''
+  row[field]=['name','work','performer'].includes(field)?'名称を更新待ち':''
  }
  if(kind!=='artist'||values.name||ref.entity==='artist')
   row.discogs={entity:ref.entity,id:ref.id,checked:ref.checked,values}
@@ -58,12 +58,12 @@ export function attach(row,kind,ref){
 }
 export function validSource(k,r){
  if(!kinds.includes(k)||!r||typeof r!=='object'||Object.keys(r).sort().join()!=='checked,entity,id,values')return false
- if(!['artist','master','release'].includes(r.entity)||r.entity==='artist'&&k!=='artist')return false
+ if(!['artist','master','release'].includes(r.entity)||r.entity==='artist'&&k==='album')return false
  return Number.isSafeInteger(r.id)&&r.id>0&&r.id<1e10&&Number.isSafeInteger(r.checked)&&r.checked>0&&r.checked<8640000000000000&&
-  !!r.values&&typeof r.values==='object'&&!Array.isArray(r.values)&&Object.entries(r.values).every(([f,v])=>
+  !!r.values&&(k!=='copy'||r.entity!=='artist'||Object.keys(r.values).every(f=>f==='performer'))&&typeof r.values==='object'&&!Array.isArray(r.values)&&Object.entries(r.values).every(([f,v])=>
    Object.hasOwn(map[k],f)&&typeof v==='string'&&v.length<=20000&&
    (f!=='year'||!v||/^[1-9]\d{3}$/.test(v))&&(f!=='type'||['','CD','LP','レコード'].includes(v))&&
-   (k!=='copy'||r.entity==='release'))
+   (k!=='copy'||r.entity==='release'||['work','performer','year','tracklist'].includes(f)))
 }
 export function display(row,now=Date.now()){
  const ref=row.discogs
@@ -84,7 +84,7 @@ export function personalEdit(raw,view,edited){
  const values={...raw.discogs.values}
  const result={...edited,discogs:{...raw.discogs,values}}
  for(const f of Object.keys(values)){
-  if(edited[f]===view[f])result[f]=raw[f]
+  if(edited[f]===view[f])result[f]=raw[f]??''
   else delete values[f]
  }
  return result
