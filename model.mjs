@@ -196,13 +196,53 @@ export const title=(d,k,x)=>k==='copy'?x.work||find(d,'album',x.album)?.name||'�
 // Prefer actual attendance over the old event range, without rewriting the record.
 export const attendance=x=>x.days?.length?[...x.days].sort():x.date?[x.date]:[]
 export const liveDate=x=>attendance(x)[0]||''
-export function list(d,k,q={},order=''){
- const value=(x,f)=>k==='copy'&&f==='artist'?performer(d,x):k==='live'&&f==='date'?liveDate(x):f==='name'?title(d,k,x):f==='artist'?find(d,'artist',x.artist)?.name||'':f==='genres'?x.genres.map(g=>find(d,'genre',g).name).sort().join():x[f]
+const searchKey=s=>String(s||'').normalize('NFKC').trim().toLowerCase()
+const genreNames=(d,x)=>x?.genres?.map(id=>find(d,'genre',id)?.name).filter(Boolean)||[]
+// This index belongs to the projected view. Never write inherited names to a record.
+export function collectionIndex(d){
+ const albums=new Map(d.album.map(x=>[x.id,x])),artists=new Map(d.artist.map(x=>[x.id,x]))
+ const genres=new Map(d.genre.map(g=>[g.id,g]))
+ const people=new Map(),categories=new Map(),entries=new Map()
+ for(const x of d.copy){
+  const album=albums.get(x.album),artist=artists.get(album?.artist)
+  const who=x.performer||artist?.name||'',name=x.work||album?.name||'名称を更新待ち'
+  const tags=[x.genre,x.style].filter(Boolean).flatMap(v=>v.split(/\s*[,、;／]\s*|\s+\/\s+/))
+  for(const id of [...(album?.genres||[]),...(artist?.genres||[])]){
+   const g=genres.get(id)
+   if(g)tags.push(g.name,genres.get(g.parent)?.name)
+  }
+  if(who)people.set(searchKey(who),who)
+  const keys=new Set()
+  for(const v of tags)if(v?.trim()){categories.set(searchKey(v),v.trim());keys.add(searchKey(v))}
+  const text=searchKey([name,who,x.type,media(x),x.year,x.publisher,x.catalog,x.barcode,...keys,x.tracklist,x.quality,x.disc,x.sleeve,x.price].join(' '))
+  entries.set(x,{name,who,keys,text})
+ }
+ const sorted=m=>[...m].sort((a,b)=>a[1].localeCompare(b[1],'ja',{numeric:true}))
+ return {entries,people:sorted(people),categories:sorted(categories)}
+}
+export function list(d,k,q={},order='',index){
+ if(k==='copy'){
+  const {entries}=index||collectionIndex(d)
+  const query=searchKey(q.text),person=searchKey(q.performer),category=searchKey(q.category)
+  const a=d.copy.filter(x=>{
+   const r=entries.get(x)
+   return (!query||r.text.includes(query))&&(!q.media||media(x)===q.media)&&
+    (!q.status||x.status===q.status)&&(!person||searchKey(r.who)===person)&&
+    (!category||r.keys.has(category))
+  })
+  if(order){
+   const f=order.replace(/^-/,'')
+   const value=x=>f==='name'?entries.get(x).name:['artist','performer'].includes(f)?entries.get(x).who:x[f]
+   const collator=new Intl.Collator('ja',{numeric:true,sensitivity:'base'})
+   a.sort((x,y)=>collator.compare(value(x),value(y))*(order.startsWith('-')?-1:1))
+  }
+  return a
+ }
+ const value=(x,f)=>k==='live'&&f==='date'?liveDate(x):f==='name'?title(d,k,x):f==='artist'?find(d,'artist',x.artist)?.name||'':f==='genres'?x.genres.map(g=>find(d,'genre',g).name).sort().join():x[f]
  let a=d[k].filter(x=>Object.entries(q).every(([f,v])=>{
   if(!v)return true
-  if(f==='text'&&k==='copy')return [title(d,k,x),performer(d,x),x.type,x.year,x.publisher,x.catalog,x.barcode,x.genre,x.style,x.tracklist,x.quality,x.disc,x.sleeve,x.price].join(' ').normalize('NFKC').toLowerCase().includes(v.normalize('NFKC').toLowerCase())
   if(f==='text'&&k==='live')return [x.name,x.type,x.status,x.venue,x.note,...attendance(x),...x.artists.map(id=>find(d,'artist',id).name),...Object.values(x.shows).flatMap(p=>[p.stage,p.note,...p.tracks.map(t=>t.title)])].join(' ').normalize('NFKC').toLowerCase().includes(v.normalize('NFKC').toLowerCase())
-  if(f==='text')return [title(d,k,x),value(x,'artist'),...(x.artists||[]).map(id=>find(d,'artist',id).name),...Object.keys(fields[k]).filter(key=>!['image','images','sets','shows'].includes(fields[k][key][1])).map(key=>value(x,key))].join(' ').normalize('NFKC').toLowerCase().includes(v.normalize('NFKC').toLowerCase())
+  if(f==='text')return [title(d,k,x),...genreNames(d,x),value(x,'artist'),...(x.artists||[]).map(id=>find(d,'artist',id).name),...Object.keys(fields[k]).filter(key=>!['image','images','sets','shows'].includes(fields[k][key][1])).map(key=>value(x,key))].join(' ').normalize('NFKC').toLowerCase().includes(v.normalize('NFKC').toLowerCase())
   if(f==='media')return media(x)===v
   if(f==='liveYear')return attendance(x).some(day=>day.startsWith(v))
   return Array.isArray(x[f])?x[f].includes(v):String(x[f])===v
