@@ -43,8 +43,12 @@ export function validate(d){
    for(const f of Object.keys(extra[k]||{}))if(!Object.hasOwn(x,f))x[f]=f==='shows'?{}:f==='days'?[]:''
    const linked=Object.hasOwn(x,'discogs')
    if(linked)check(validSource(k,x.discogs),'Discogs の登録情報を確認してください。')
+   const second=k==='artist'&&Object.hasOwn(x,'artistRef')
+   if(second)check(x.discogs&&x.discogs.entity!=='artist'&&validSource('artist',x.artistRef)&&x.artistRef.entity==='artist'&&!Object.keys(x.artistRef.values).length,'アーティストの取得元を確認してください。')
+   const history=k==='song'?['formerArtist','formerAlbum','albumFavorite'].filter(f=>Object.hasOwn(x,f)):[]
+   for(const f of history)check(f==='albumFavorite'?x[f]===true&&!x.album:str(x[f])&&!x[f==='formerArtist'?'artist':'album'])
    const missing=k==='copy'?Object.keys(copyFields).filter(f=>!Object.hasOwn(x,f)).length:0
-   check(Object.keys(x).length+missing===Object.keys(s).length+2+Number(linked))
+   check(Object.keys(x).length+missing===Object.keys(s).length+2+Number(linked)+Number(second)+history.length)
    if(x.mbid){
     check(typeof x.mbid==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(x.mbid),'MusicBrainz ID を確認してください')
     const key=x.sample+x.mbid.toLowerCase()
@@ -53,9 +57,9 @@ export function validate(d){
    }
    for(const [f,[l,t='text',required]] of Object.entries(s)){
     if(k==='copy'&&Object.hasOwn(copyFields,f)&&!Object.hasOwn(x,f))continue
-    const v=x[f],err=labels[k]+'「'+l+'」を確認してください。関連する記録が残っている場合は先に変更してください。'
+    const v=x[f],err=k==='song'&&['artist','album','genres'].includes(f)?'保存済みの曲「'+x.name+'」との関連を維持できません。参照先の削除や変更はできません。':labels[k]+'「'+l+'」を確認してください。関連する記録が残っている場合は先に変更してください。'
     const pic=p=>typeof p==='string'&&((x.sample&&/^(art[0-8]|gig)$/.test(p))||(/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(p)&&p.length<12000000))
-    if(required)check(Array.isArray(v)?v.length:str(v)&&v.trim(),err)
+    if(required&&!(k==='song'&&f==='artist'&&x.artist===''&&history.includes('formerArtist')&&!x.album))check(Array.isArray(v)?v.length:str(v)&&v.trim(),err)
     if(Array.isArray(t))check(t.includes(v)||k==='live'&&f==='status'&&v==='参加中止',err)
     else if('@*'.includes(t[0])){
      const a=t.startsWith('*')?v:v===''?[]:[v]
@@ -91,12 +95,49 @@ export function validate(d){
  }
  return d
 }
+const trackKey=s=>s.trim().normalize('NFKC').toLowerCase()
+const favoriteTitles=x=>x.tracks.split('\n').map(t=>t.trim()).filter(Boolean)
+export function deletionImpact(d,k,x){
+ if(!['album','artist'].includes(k))return ''
+ if(k==='artist'){
+  const albums=d.album.filter(a=>a.artist===x.id).length
+  const events=d.live.filter(l=>l.artists.includes(x.id)||Object.hasOwn(l.sets,x.id)||Object.values(l.shows).some(p=>p.artist===x.id)).length
+  if(albums||events)throw Error('アルバム '+albums+'件、ライブ・フェス '+events+'件から参照されているため削除できません。')
+ }
+ const count=d.song.filter(s=>s[k]===x.id).length
+ const notes=[]
+ if(count)notes.push('保存済みの曲 '+count+'件は関連だけを解除し、曲名・評価・感想を残します。')
+ if(k==='album'){
+  const copies=d.copy.filter(c=>c.album===x.id).length
+  if(copies)notes.push('所有盤・購入予定 '+copies+'件は独立した記録として残します。')
+  if(favoriteTitles(x).length)notes.push('お気に入り曲は内部記録に残します。')
+ }
+ if(notes.length)notes.push('ライブとセットリストは変更しません。')
+ return notes.join('\n')
+}
+function releaseSongs(d,k,x){
+ // Do not convert a timed API title to a permanent personal name.
+ const former=Object.hasOwn(x.discogs?.values||{},'name')?'':x.name
+ const favorites=new Map(k==='album'?favoriteTitles(x).map(t=>[trackKey(t),t]):[])
+ const songs=d.song.map(s=>{
+  if(s[k]!==x.id)return s
+  if(k==='artist')return {...s,artist:'',formerArtist:former}
+  const favorite=favorites.delete(trackKey(s.name))
+  return {...s,album:'',formerAlbum:former,...(favorite?{albumFavorite:true}:{})}
+ })
+ // Free-form album favorites may have no corresponding archived song.
+ for(const name of favorites.values())songs.push(record('song',{name,artist:x.artist,sample:x.sample,formerAlbum:former,albumFavorite:true}))
+ return songs
+}
 export function change(d,k,x,remove=false){
  const a=d[k].filter(r=>r.id!==x.id)
  if(!remove)a.splice(Math.max(0,d[k].findIndex(r=>r.id===x.id)),0,x)
- if(remove&&k==='album'){
-  const copy=d.copy.map(c=>c.album===x.id?detach(d,c):c)
-  return validate({...d,album:a,copy})
+ if(remove&&['album','artist'].includes(k)){
+  const raw=find(d,k,x.id)
+  if(!raw)throw Error('削除対象が見つかりません。')
+  deletionImpact(d,k,raw)
+  const copy=k==='album'?d.copy.map(c=>c.album===raw.id?detach(d,c):c):d.copy
+  return validate({...d,[k]:a,copy,song:releaseSongs(d,k,raw)})
  }
  return validate({...d,[k]:a})
 }
@@ -192,7 +233,16 @@ export function profile(d,mode,allowed){
  if(allowed.artist&&names('artist'))lines.push('特に好きなのは'+names('artist')+'です。')
  const genres=favoriteGenres(d)
  if(allowed.genre&&genres.length)lines.push(genres.slice(0,3).map(x=>x.name).join('、')+'が好きです。')
- if(allowed.song&&names('song'))lines.push('おすすめの曲は「'+names('song')+'」です。')
+ if(allowed.song){
+  const titles=d.album.flatMap(x=>x.tracks.split('\n')).concat(d.song.filter(s=>s.albumFavorite).map(s=>s.name),favorites(d.song).map(x=>x.name))
+  const unique=new Map()
+  for(const title of titles){
+   const key=title.trim().normalize('NFKC').toLowerCase()
+   if(key&&!unique.has(key))unique.set(key,title.trim())
+   if(unique.size===(mode===0?1:5))break
+  }
+  if(unique.size)lines.push('おすすめの曲は「'+[...unique.values()].join('、')+'」です。')
+ }
  if(mode>0&&allowed.album&&names('album'))lines.push('好きな作品は『'+names('album')+'』です。')
  if(mode===2&&allowed.trend&&s.decades.length)lines.push('登録作品は'+s.decades[0][0]+'が最多です。')
  if(mode===2&&allowed.copy&&s.owned.length)lines.push('手元には'+s.owned.slice(0,3).map(x=>'『'+title(d,'copy',x)+'』の'+x.type+'盤').join('、')+'があります。')
@@ -213,7 +263,8 @@ export function liveStats(d){
   a.events++;a.fests+=Number(x.type==='フェス');a.tickets+=Number(x.price)
   for(const p of Object.values(x.shows))for(const t of p.tracks){
    const artist=find(d,'artist',p.artist)?.name||''
-   const key=t.song||JSON.stringify([artist,t.title])
+   // Old linked and new freely entered performances share a count per performer.
+   const key=JSON.stringify([p.artist||'',t.title.trim().normalize('NFKC').toLowerCase()])
    const song=songs.get(key)||{...t,artist,count:0}
    song.count++;song.favorite||=t.favorite;songs.set(key,song)
   }

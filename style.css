@@ -354,3 +354,19 @@ disc-cover a{position:absolute;bottom:0;left:0;right:0;text-align:center;font-si
 #modal:has(.copyEditor) #scan .actions{margin:10px 0 6px}
 #modal:has(.copyEditor) #scan small{font-size:12px}
 #modal:has(.copyEditor) :is(input,textarea,select){scroll-margin:76px 0 92px}
+
+.artistFill{min-width:0;margin:12px 0;overflow-wrap:anywhere}
+.artistFill small,.artistInfo span{display:block;margin:5px 0;color:var(--muted);line-height:1.6}
+.artistInfo span{color:inherit;white-space:pre-wrap;max-height:12em;overflow:auto}
+.artistFill details,.artistInfo{margin:10px 0;padding:10px 0;border-top:1px solid var(--line)}
+.artistFill summary{cursor:pointer;padding:6px 0}
+.artistFill progress{width:100%;accent-color:var(--accent)}
+.artistInfo{display:flow-root}
+.artistInfo disc-cover.pic{float:left;margin:0 14px 8px 0;width:94px;height:94px;border-radius:50%}
+.artistInfo>div{clear:both}
+.artistOptions,.artistQuery{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.artistOptions button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.artistQuery input{flex:1;min-width:0;font-size:16px}
+.artistFill button{min-height:42px}
+.artistOptions .active,.fillDiff{color:var(--accent);border-color:var(--accent)}
+.fillCounts{font-size:14px;line-height:1.9}

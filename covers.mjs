@@ -1,3 +1,4 @@
+import {artistSource} from './catalogue.mjs'
 import {lookup} from './providers.mjs'
 import {credit,kindOf} from './batch.mjs'
 
@@ -20,6 +21,10 @@ export function thumbnail(x){
   :'<span class="pic missing">♪</span>'
 }
 export function artwork(k,x,album,fallback){
+ if(k==='artist'){
+  const ref=artistSource(x)
+  return !x.photo&&ref?'<disc-cover class="pic missing" data-ref="artist:'+ref.id+'">♪</disc-cover>':fallback
+ }
  if(!['album','copy'].includes(k)||x.photo||album?.photo)return fallback
  const key=cache.has(x.id)?x.id:album?.id
  const ref=reference(x.url)||reference(album?.url)||(x.discogs?.entity==='artist'?null:x.discogs)||album?.discogs
@@ -59,7 +64,7 @@ async function load(ref){
    if(job.signal.aborted||!navigator.onLine||![...visible].some(node=>node.dataset.ref===ref))return
    job.started=true
    const {row:x,until}=await detailsFor({entity,id},false,job.signal)
-   if(x.entity===entity&&String(x.id)===id&&!job.signal.aborted)rememberCover(key,x,until)
+   if(x.entity===entity&&String(x.id)===id&&!job.signal.aborted)rememberCover(key,entity==='artist'?{...x,jacket:x.portrait}:x,until)
   }).finally(()=>pending.delete(key))
   tail=request.catch(()=>{}).then(()=>job.started?new Promise(resolve=>setTimeout(resolve,2600)):undefined)
   pending.set(key,{request,job})
@@ -84,6 +89,7 @@ if(typeof customElements!=='undefined'){
    this.loading=true
    try{
     const {src,key,ref}=this.dataset
+    if(Number(this.dataset.until)<=Date.now())return
     const item=cache.get(key)||(ref?await load(ref):null)
     const url=src||item?.jacket
     if(item&&item.until<=Date.now())return
@@ -91,11 +97,14 @@ if(typeof customElements!=='undefined'){
     // Require the worker so the CDN request bypasses persistent HTTP caches.
     if(!navigator.serviceWorker?.controller)return
     const img=new Image()
-    img.alt='ジャケット';img.loading='lazy';img.referrerPolicy='no-referrer'
+    img.alt=item?.entity==='artist'||this.hasAttribute('data-portrait')?'アーティスト画像':'ジャケット';img.loading='lazy';img.referrerPolicy='no-referrer'
     img.onerror=()=>this.reset()
     // The worker removes this local cache key before sending the CDN request.
     img.src=url+'?mma='+performance.timeOrigin+'-'+Math.floor(Date.now()/ttl)
     this.replaceChildren(img)
+    if(this.dataset.until){
+     this.timer=setTimeout(()=>this.reset(),Math.max(0,Number(this.dataset.until)-Date.now()))
+    }
     if(item){
      this.insertAdjacentHTML('beforeend',credit(item))
      this.querySelector('a').onclick=e=>e.stopPropagation()

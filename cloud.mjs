@@ -60,7 +60,7 @@ export function cloudAPI(uid){
  const rpc=(name,body)=>request('/rest/v1/rpc/music_archive_'+name,{body})
  const path=id=>bucket+uid+'/'+id
  const download=id=>request(storage+'authenticated/'+path(id),{image:true,method:'GET'})
- return {uid,download,sync:(cursor_rev,changes)=>rpc('sync',{cursor_rev,changes:changes.length?{version:23,rows:changes}:[]}),usage:()=>rpc('usage',{}),
+ return {uid,download,sync:(cursor_rev,changes)=>rpc('sync',{cursor_rev,changes:changes.length?{version:24,rows:changes}:[]}),usage:()=>rpc('usage',{}),
   upload:(id,blob)=>request('/functions/v1/music-archive?image='+id+'&bytes='+blob.size,{image:true,body:blob,signal:timeout(50000)})
  }
 }

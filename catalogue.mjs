@@ -2,6 +2,7 @@ import {registrationFields,keyOf} from './batch.mjs'
 
 export const lifetime=5.75*3600000
 export const fresh=(ref,now=Date.now())=>ref.checked<=now&&now-ref.checked<lifetime
+export const artistSource=x=>x?.artistRef||(x?.discogs?.entity==='artist'?x.discogs:null)
 export const kinds=['artist','album','copy']
 const map={
  artist:{name:'artist'},

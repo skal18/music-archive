@@ -1,5 +1,5 @@
-const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'d37ffc8f058bb34b'
-const assets=['./','index.html','app.mjs','live.mjs','routes.mjs','cloud.mjs','sync.mjs','music.mjs','catalogue.mjs','album-genres.mjs','registration.mjs','covers.mjs','providers.mjs','provenance.mjs','batch.mjs','barcode.mjs','store.mjs','model.mjs','style.css','art.png','live.png','manifest.webmanifest','icon192.png','icon512.png','brand.png','maskable192.png','maskable512.png','apple-touch-icon.png','favicon.png','favicon.ico']
+const prefix='music-archive-'+self.registration.scope+'-',cache=prefix+'ee3a5caf4a7b1c8e'
+const assets=['./','index.html','app.mjs','live.mjs','routes.mjs','cloud.mjs','sync.mjs','music.mjs','catalogue.mjs','artist-fill.mjs','album-genres.mjs','registration.mjs','covers.mjs','providers.mjs','provenance.mjs','batch.mjs','barcode.mjs','store.mjs','model.mjs','style.css','art.png','live.png','manifest.webmanifest','icon192.png','icon512.png','brand.png','maskable192.png','maskable512.png','apple-touch-icon.png','favicon.png','favicon.ico']
 const urls=new Set(assets.map(a=>new URL(a,self.registration.scope).href))
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(cache)

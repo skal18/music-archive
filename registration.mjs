@@ -15,6 +15,7 @@ export function register(all,sample,entries){
  function track(k,raw){
   if(raw.sample!==sample)return
   const row=display(raw)
+  if(k==='artist'&&row.artistRef)addKey('artist:ref:'+keyOf(row.artistRef),raw)
   if(row.discogs)addKey(k+':ref:'+keyOf(row.discogs),raw)
   addKey(k+':name:'+(row.artist||row.parent||'')+':'+norm(row.name),raw)
  }

@@ -1,18 +1,26 @@
 import {fields} from './model.mjs'
 
-const screens=new Set(['home',...Object.keys(fields),'analysis','profile','settings','more'])
+// Keep archived songs in the data model, never in a navigation or creation menu.
+export const libraryKinds=Object.keys(fields).filter(k=>k!=='song')
+const screens=new Set(['home',...libraryKinds,'analysis','profile','settings','more'])
 const filters={
  album:['year','artist','genres','rate','status'],artist:['genres'],
- song:['artist','genres'],copy:['media','status'],live:['liveYear','artists','status','venue','type']
+ copy:['media','status'],live:['liveYear','artists','status','venue','type']
 }
 export const sortFields=k=>['name',...['year','rate','genres','artist','date','price'].filter(f=>fields[k][f]&&!(k==='copy'&&f==='date'))]
 
 // Only library navigation belongs in the fragment. Never serialize an editor or a record.
-export function readRoute(hash,defaultSample){
+export function readRoute(hash,defaultSample,archive){
  const [path,query]=hash.replace(/^#\/?/,'').split('?')
  const [kind,id]=path.split('/')
  const params=new URLSearchParams(query)
- const detail=Object.hasOwn(fields,kind)&&id&&/^[a-z0-9-]{1,60}$/i.test(id)?{kind,id}:null
+ const sample=params.has('sample')?params.get('sample')==='1':defaultSample
+ if(kind==='song'){
+  const song=archive?.song.find(x=>x.id===id&&x.sample===sample)
+  const detail=song?.album?{kind:'album',id:song.album}:song?.artist?{kind:'artist',id:song.artist}:null
+  return {page:detail?.kind||'album',detail,q:{},order:'',rows:false,sample,search:null}
+ }
+ const detail=libraryKinds.includes(kind)&&id&&/^[a-z0-9-]{1,60}$/i.test(id)?{kind,id}:null
  const page=detail&&screens.has(params.get('from'))?params.get('from'):screens.has(kind)?kind:'home'
  const q={}
  let order=''
@@ -22,7 +30,7 @@ export function readRoute(hash,defaultSample){
   if(sortFields(page).includes(sort.replace(/^-/,'')))order=sort
  }
  return {page,detail,q,order,rows:params.get('view')==='rows',
-  sample:params.has('sample')?params.get('sample')==='1':defaultSample,
+  sample,
   search:detail?null:params.get('search')}
 }
 

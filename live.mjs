@@ -36,7 +36,6 @@ export function liveEditor(form,x,d,{esc,opts}){
  const stages=form.querySelector('#stages'),days=form.querySelector('#days'),newArtists=[]
  const performers=form.querySelector('[data-live=artists] .checks')
  const people=()=>[...d.artist,...newArtists].map(a=>[a.id,a.name])
- const songs=d.song.map(s=>[s.id,s.name+' · '+d.artist.find(a=>a.id===s.artist).name])
  const dateValues=()=>[...days.querySelectorAll('input')].map(i=>i.value).filter(Boolean)
  function refreshDates(){
   const dates=dateValues()
@@ -82,16 +81,12 @@ export function liveEditor(form,x,d,{esc,opts}){
  function track(container,t={}){
   const row=document.createElement('div')
   row.className='trackEdit'
+  row.dataset.legacySong=t.song||''
   row.innerHTML=`<input class="trackName" aria-label="曲名" placeholder="曲名" value="${esc(t.title)}">
-   <select class="songLink" aria-label="ライブラリから選択"><option value="">楽曲と紐づける（任意）</option>${opts(songs,t.song)}</select>
    <div class="trackActions"><label><input type="checkbox" class="enc" ${t.encore?'checked':''}> アンコール</label>
    <label><input type="checkbox" class="fav" ${t.favorite?'checked':''}> ★</label>
    ${button('up','↑')+button('down','↓')+button('removeTrack','削除')}</div>`
   const get=s=>row.querySelector(s)
-  get('.songLink').onchange=e=>{
-   const song=d.song.find(s=>s.id===e.target.value)
-   if(song)get('.trackName').value=song.name
-  }
   get('.up').onclick=()=>row.previousElementSibling?.before(row)
   get('.down').onclick=()=>row.nextElementSibling?.after(row)
   get('.removeTrack').onclick=()=>row.remove()
@@ -149,7 +144,7 @@ export function liveEditor(form,x,d,{esc,opts}){
    if(artist&&!r.artists.includes(artist))throw Error('ステージのアーティストを出演者に選択してください。')
    if(val('.paste'))throw Error('一括入力の曲を末尾に追加してください。')
    const tracks=[...box.querySelectorAll('.trackEdit')].map(row=>({
-    title:row.querySelector('.trackName').value.trim(),song:row.querySelector('.songLink').value,
+    title:row.querySelector('.trackName').value.trim(),song:row.dataset.legacySong,
     favorite:row.querySelector('.fav').checked,encore:row.querySelector('.enc').checked
    }))
    if(tracks.some(t=>!t.title))throw Error('空の曲に曲名を入力するか、削除してください。')
@@ -172,7 +167,7 @@ export function liveDetail(x,d,{esc,btn,preview,cards,yen}){
    if(song?.album)linked.add(song.album)
    const section=t.encore!==encore?`<h4>${t.encore?'ENCORE':'MAIN SET'}</h4>`:''
    encore=t.encore
-   return section+`<div class="played"><span>${String(i+1).padStart(2,'0')}</span>${song?btn('view:song:'+song.id,esc(t.title),'link'):esc(t.title)}${t.favorite?'<em>★</em>':''}</div>`
+   return section+`<div class="played"><span>${String(i+1).padStart(2,'0')}</span>${esc(t.title)}${t.favorite?'<em>★</em>':''}</div>`
   }).join('')
   return `<section class="performance"><small>${esc([dates.length>1?p.day:'',p.stage].filter(Boolean).join(' · '))}</small><h3>${esc(artist(p.artist)||'公演全体')} <span class="score">${'★'.repeat(p.rate)}</span></h3>
    ${p.note?`<article>${esc(p.note)}</article>`:''}${tracks}</section>`
@@ -196,5 +191,5 @@ export function reportLives(d,{esc,chart,btn,yen,cards}){
  ${chart('会場別の参加回数',venues)}
  <h3 class="concertHeading">高評価の公演</h3>${cards('live',top,true)}
  <h3 class="concertHeading">生演奏で聴いた曲 · ${songs.length}</h3>
- ${songs.map(t=>`<div class="played">${t.favorite?'★ ':''}${t.song?btn('view:song:'+t.song,esc(t.title),'link'):esc(t.title)}<small>${esc(t.artist)} · ${t.count} 回</small></div>`).join('')||'<p>ステージに曲を追加すると表示されます。</p>'}`
+ ${songs.map(t=>`<div class="played">${t.favorite?'★ ':''}${esc(t.title)}<small>${esc(t.artist)} · ${t.count} 回</small></div>`).join('')||'<p>ステージに曲を追加すると表示されます。</p>'}`
 }

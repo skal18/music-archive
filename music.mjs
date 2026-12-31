@@ -4,21 +4,9 @@ import {personalForm,readPersonal} from './registration.mjs'
 import {thumbnail} from './covers.mjs'
 import {scanner,valid,expand} from './barcode.mjs'
 import {NOTICE,lookup,identifierNote} from './providers.mjs'
-import {record} from './model.mjs'
 import {basket,addCandidate,draftOf,enrich,credit,keyOf,kindOf,visibleRows} from './batch.mjs'
 export const entity={artist:'artist',album:'master',copy:'release'}
 export const normalized=s=>s.normalize('NFKC').trim().toLowerCase()
-export function withTracks(d,album){
- const songs=[...d.song]
- const known=new Set(songs.filter(s=>s.album===album.id).map(s=>normalized(s.name)))
- for(const name of album.tracklist.split('\n').map(s=>s.trim()).filter(Boolean)){
-  if(known.has(normalized(name)))continue
-  known.add(normalized(name))
-  songs.push(record('song',{name,artist:album.artist,album:album.id,sample:album.sample,genres:[...album.genres]}))
- }
- return songs
-}
-
 export function searchPanel(k){
  return `${k==='copy'?'<section id="scan"></section><label><input type="checkbox" id="continuous"> 連続読み取り</label>':''}${k==='album'||k==='copy'?'':'<small class="pendingNotice">Discogs 検索・詳細表示が利用できます。基本情報は自動入力されます。画像・ジャンル・発売国などは参照専用です。</small>'}<div id="basket"></div><details id="music"${k==='album'?' class="albumSearch" open':''}><summary>Discogs で検索・確認</summary>
  <small>${NOTICE}</small>
